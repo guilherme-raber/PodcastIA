@@ -132,3 +132,35 @@ export function toVtt(cues: readonly Cue[]): string {
   const body = cues.map((c) => `${stamp(c.startMs, ".")} --> ${stamp(c.endMs, ".")}\n<v ${esc(c.speakerName)}>${c.lines.map(esc).join("\n")}\n`);
   return `WEBVTT\n\n${body.join("\n")}`;
 }
+
+/**
+ * Legendas ASS para queimar no vídeo (render): resolução nativa 1920×1080, texto branco sobre
+ * uma faixa translúcida, centralizado embaixo. Chaves e barras invertidas do texto são neutralizadas.
+ */
+export function toAss(cues: readonly Cue[], options: { font: string; size: number; marginV: number }): string {
+  const stamp2 = (ms: number) => {
+    const cs = Math.max(0, Math.round(ms / 10));
+    const h = Math.floor(cs / 360_000);
+    const m = Math.floor((cs % 360_000) / 6000);
+    const s = Math.floor((cs % 6000) / 100);
+    return `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}.${String(cs % 100).padStart(2, "0")}`;
+  };
+  const clean = (t: string) => t.replace(/[{}\\]/g, "").replace(/\r?\n/g, " ");
+  const header = [
+    "[Script Info]",
+    "ScriptType: v4.00+",
+    "PlayResX: 1920",
+    "PlayResY: 1080",
+    "WrapStyle: 2",
+    "ScaledBorderAndShadow: yes",
+    "",
+    "[V4+ Styles]",
+    "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding",
+    `Style: Default,${options.font},${options.size},&H00F2EEE8,&H00F2EEE8,&H9A000000,&H9A000000,0,0,0,0,100,100,0,0,4,14,0,2,160,160,${options.marginV},1`,
+    "",
+    "[Events]",
+    "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
+  ];
+  const events = cues.map((c) => `Dialogue: 0,${stamp2(c.startMs)},${stamp2(c.endMs)},Default,${clean(c.speakerName).replace(/,/g, " ")},0,0,0,,${c.lines.map(clean).join("\\N")}`);
+  return `${[...header, ...events].join("\n")}\n`;
+}

@@ -60,11 +60,18 @@ export async function* readSse(body: ReadableStream<Uint8Array>): AsyncGenerator
   const decoder = new TextDecoder();
   const reader = body.getReader();
   let buffer = "";
+  // Um "\r" no fim de um bloco pode ser a primeira metade de um "\r\n" que só chega na
+  // próxima leitura: ele fica retido até lá. CR sozinho também termina linha (especificação SSE).
+  let carry = "";
+  const normalize = (text: string) => text.replace(/\r\n?/g, "\n");
   try {
     for (;;) {
       const { value, done } = await reader.read();
       if (done) break;
-      buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, "\n");
+      let chunk = carry + decoder.decode(value, { stream: true });
+      carry = chunk.endsWith("\r") ? "\r" : "";
+      if (carry) chunk = chunk.slice(0, -1);
+      buffer += normalize(chunk);
       let sep = buffer.indexOf("\n\n");
       while (sep !== -1) {
         const block = buffer.slice(0, sep);
@@ -74,8 +81,11 @@ export async function* readSse(body: ReadableStream<Uint8Array>): AsyncGenerator
         sep = buffer.indexOf("\n\n");
       }
     }
-    const tail = parseBlock(buffer);
-    if (tail) yield tail;
+    buffer += normalize(carry + decoder.decode());
+    for (const block of buffer.split("\n\n")) {
+      const message = parseBlock(block);
+      if (message) yield message;
+    }
   } finally {
     reader.releaseLock();
   }

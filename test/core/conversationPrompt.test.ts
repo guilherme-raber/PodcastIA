@@ -97,4 +97,12 @@ describe("montagem da fala a partir do streaming", () => {
     expect(a.overflow).toBe(true);
     expect(out.join(" ").length).toBeLessThanOrEqual(MAX_SPEECH_CHARS);
   });
+
+  it("depois do corte por tamanho, nenhum trecho posterior é aceito (fala sem lacunas)", () => {
+    const a = new SpeechAssembler(TEST_ROSTER, "ai-1");
+    const out = [...a.push(">> todos\nCurta. "), ...a.push(`${"x".repeat(MAX_SPEECH_CHARS + 50)}. `), ...a.push("Fim")];
+    expect(a.overflow).toBe(true);
+    out.push(...a.finish());
+    expect(out).toEqual(["Curta."]);
+  });
 });

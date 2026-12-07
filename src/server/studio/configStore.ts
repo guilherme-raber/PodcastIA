@@ -29,7 +29,16 @@ export class StudioConfigStore {
     }
   }
 
-  async save(config: StudioConfig): Promise<void> {
-    await writeFileAtomic(this.path, `${JSON.stringify(config, null, 2)}\n`);
+  #chain: Promise<void> = Promise.resolve();
+
+  /**
+   * Gravações em fila, na ordem das chamadas: duas gravações concorrentes nunca terminam fora de
+   * ordem (ex.: desfazer a confirmação de créditos não pode ser sobrescrito por uma gravação antiga).
+   */
+  save(config: StudioConfig): Promise<void> {
+    const text = `${JSON.stringify(config, null, 2)}\n`;
+    const task = this.#chain.then(() => writeFileAtomic(this.path, text));
+    this.#chain = task.catch(() => {});
+    return task;
   }
 }

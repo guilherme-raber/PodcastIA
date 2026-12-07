@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import type { Clock } from "../../core/clock.ts";
 import type { CommandResult, Orchestrator } from "../../core/orchestrator/orchestrator.ts";
@@ -89,6 +90,8 @@ export class StudioService {
   }
 
   static async create(options: StudioServiceOptions): Promise<StudioService> {
+    // Restos de falas de uma execução anterior (ex.: queda durante uma fala) contêm o prompt de sistema.
+    await rm(join(options.dataDir, "work"), { recursive: true, force: true, maxRetries: 3, retryDelay: 100 }).catch(() => {});
     const store = new StudioConfigStore(options.dataDir);
     const loaded = await store.load();
     for (const issue of loaded.issues) options.log(`configuração: ${issue.field} ${issue.message}`);

@@ -1,6 +1,6 @@
 // Executável FALSO do Claude Code, só para testes. Uso: node fake-claude.mjs <relatorio.json> <cenario> [args do CLI...]
 // Registra argumentos, entrada padrão, variáveis de ambiente e o diretório de trabalho, e simula a saída stream-json.
-import { readdirSync, writeFileSync } from "node:fs";
+import { appendFileSync, readdirSync, writeFileSync } from "node:fs";
 
 const [reportPath, scenario, ...args] = process.argv.slice(2);
 
@@ -28,6 +28,11 @@ function run() {
     const method = scenario === "api-key" ? "api_key" : scenario === "logged-out" ? "none" : "claude.ai";
     out({ loggedIn: method !== "none", authMethod: method, email: "pessoa@exemplo.com", configDirectory: "/tmp/x" });
     return process.exit(method === "none" ? 1 : 0);
+  }
+  if (args[0] === "auth" && args[1] === "login") {
+    // Cada login iniciado deixa uma linha: testa que um clique duplo abre um processo só.
+    appendFileSync(`${reportPath}.logins`, "login\n");
+    return setTimeout(() => process.exit(0), 300);
   }
   if (args[0] === "auth") return process.exit(0);
 

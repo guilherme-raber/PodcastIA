@@ -3,7 +3,7 @@ import { appendFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { ParticipantProfile } from "../../core/participants/roster.ts";
 import type { RuntimeEvent, SessionCommand } from "../../core/session/events.ts";
-import { activeElapsedMs, findUtterance, type SessionState, type Utterance } from "../../core/session/types.ts";
+import { activeElapsedMs, findUtterance, isActiveStatus, type SessionState, type Utterance } from "../../core/session/types.ts";
 import { ensureDir, writeFileAtomic } from "../dataDir.ts";
 import type { Logger } from "../log.ts";
 
@@ -18,6 +18,8 @@ export class EpisodeLog {
   readonly #now: () => number;
   #dir: string | null = null;
   #chain: Promise<void> = Promise.resolve();
+  /** Falas já gravadas no episódio atual: cada fala encerrada é gravada exatamente uma vez. */
+  #logged = new Set<string>();
 
   constructor(dataDir: string, log: Logger, now: () => number = Date.now) {
     this.#root = join(dataDir, "episodes");
@@ -40,6 +42,7 @@ export class EpisodeLog {
       const id = `${stamp}-${randomUUID().slice(0, 8)}`;
       const dir = join(this.#root, id);
       this.#dir = dir;
+      this.#logged = new Set();
       const manifest = {
         formatVersion: 1,
         episodeId: id,
@@ -70,13 +73,16 @@ export class EpisodeLog {
     switch (event.type) {
       case "utterance.complete":
       case "utterance.failed":
-        payload = { utterance: compact(findUtterance(state, event.utteranceId)) };
+        payload = { utterance: this.#take(findUtterance(state, event.utteranceId)) };
         break;
       case "host.finish":
-        payload = { utterance: compact(state.utterances.filter((u) => u.speakerId === "host").at(-1)) };
+        payload = { utterance: this.#take(state.utterances.filter((u) => u.speakerId === "host").at(-1)) };
         break;
+      // A tomada de palavra e o encerramento fecham a fala em andamento (interrompida, cancelada
+      // ou concluída): ela é gravada aqui, junto com qualquer outra fala encerrada ainda não gravada.
       case "host.interrupt":
-        payload = { interrupted: compact(state.utterances.at(-2)) };
+      case "session.end":
+        payload = { closed: this.#takeClosed(state) };
         break;
       case "session.autoPause":
         payload = { notice: event.notice };
@@ -84,7 +90,6 @@ export class EpisodeLog {
       case "session.start":
       case "session.pause":
       case "session.resume":
-      case "session.end":
         payload = {};
         break;
       default:
@@ -94,6 +99,15 @@ export class EpisodeLog {
     const dir = this.#dir;
     this.#enqueue(() => appendFile(join(dir, "events.jsonl"), line, { encoding: "utf8", mode: 0o600 }));
     if (event.type === "session.end") this.#dir = null;
+  }
+
+  #take(u: Utterance | undefined): Record<string, unknown> | null {
+    if (u) this.#logged.add(u.id);
+    return compact(u);
+  }
+
+  #takeClosed(state: SessionState): Array<Record<string, unknown> | null> {
+    return state.utterances.filter((u) => !isActiveStatus(u.status) && !this.#logged.has(u.id)).map((u) => this.#take(u));
   }
 
   #enqueue(task: () => Promise<void>): void {

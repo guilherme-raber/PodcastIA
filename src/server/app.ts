@@ -9,7 +9,7 @@ import { seededRandom } from "../core/random.ts";
 import type { ChatGptEndpoints } from "./auth/chatgptAuth.ts";
 import type { ServerMode } from "./config.ts";
 import { ensureDir, isInside, resolveDataDir } from "./dataDir.ts";
-import { createLogger, type Logger } from "./log.ts";
+import { createLogger, redact, type Logger } from "./log.ts";
 import { createSecretStore, type SecretStore } from "./secrets/secretStore.ts";
 import { contentSecurityPolicy, isAllowedHostHeader, SECURITY_HEADERS } from "./security.ts";
 import { createStaticHandler } from "./staticFiles.ts";
@@ -107,6 +107,7 @@ export async function startApp(options: AppOptions): Promise<RunningApp> {
     clock,
     random,
     showName: () => studio.config.showName,
+    onInternalError: (participantId, error) => log(`falha inesperada de ${participantId}: ${redact(error instanceof Error ? (error.stack ?? error.message) : String(error))}`),
     onEvent: (event, state) => episodeLog.record(event, state, orchestrator.roster, studio.config.showName, clock.now()),
   });
 
@@ -231,6 +232,10 @@ export async function startApp(options: AppOptions): Promise<RunningApp> {
     dataDir,
     async close() {
       gateway.close();
+      // Encerra o episódio em andamento: a fala atual é interrompida (o processo dela é encerrado)
+      // e o fim do episódio fica no registro, com a fala que estava em andamento.
+      const phase = orchestrator.state.phase;
+      if (phase === "running" || phase === "paused") orchestrator.execute({ type: "session.end" });
       orchestrator.dispose();
       await studio.dispose();
       await episodeLog.flush();

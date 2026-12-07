@@ -176,6 +176,8 @@ export class SpeechAssembler {
       this.#buffer = "";
     }
     const accepted: string[] = [];
+    // Depois do corte, nada mais é aceito: a fala apresentada nunca tem lacunas.
+    if (this.overflow) return accepted;
     for (const s of out) {
       if (this.#emittedChars + s.length > MAX_SPEECH_CHARS) {
         this.overflow = true;

@@ -42,6 +42,9 @@ export class ClaudeAccount {
   readonly #listeners = new Set<() => void>();
   #state: ClaudeAccountState = EMPTY;
   #login: { kill: () => void } | null = null;
+  #disposed = false;
+  /** Cada consulta recebe um número; só a mais recente pode alterar o estado. */
+  #refreshSeq = 0;
   readonly #running = new Set<Promise<unknown>>();
   readonly #children = new Set<{ kill: () => void }>();
 
@@ -101,6 +104,7 @@ export class ClaudeAccount {
 
   /** Encerra processos em andamento (desligamento do servidor). */
   async dispose(): Promise<void> {
+    this.#disposed = true;
     this.#login?.kill();
     for (const c of this.#children) c.kill();
     await Promise.allSettled([...this.#running]);
@@ -108,8 +112,12 @@ export class ClaudeAccount {
 
   /** Verifica instalação e login (`claude --version` e `claude auth status`). */
   async refresh(): Promise<ClaudeAccountState> {
+    if (this.#disposed) return this.#state;
+    const seq = ++this.#refreshSeq;
+    const current = () => seq === this.#refreshSeq && !this.#disposed;
+    const loginInProgress = () => this.#login !== null;
     if (!this.executable()) {
-      this.#set({ ...EMPTY, message: `Claude Code não encontrado ("${this.#options.command()}"). Instale-o pelo site oficial.` });
+      this.#set({ ...EMPTY, loginInProgress: loginInProgress(), message: `Claude Code não encontrado ("${this.#options.command()}"). Instale-o pelo site oficial.` });
       return this.#state;
     }
     try {
@@ -121,6 +129,7 @@ export class ClaudeAccount {
       } catch {
         // saída não-JSON: tratada como desconectado
       }
+      if (!current()) return this.#state;
       const authMethod = typeof info.authMethod === "string" ? info.authMethod : null;
       const loggedIn = status.code === 0 && authMethod !== null && authMethod !== "none";
       const usingSubscription = loggedIn && authMethod === "claude.ai";
@@ -139,7 +148,7 @@ export class ClaudeAccount {
             : `O Claude Code está autenticado por "${authMethod}", não pela assinatura. Saia e entre com sua conta Claude.`,
       });
     } catch (error) {
-      this.#set({ ...EMPTY, installed: true, message: `Não foi possível consultar o Claude Code: ${redact((error as Error).message)}` });
+      if (current()) this.#set({ ...EMPTY, installed: true, loginInProgress: loginInProgress(), message: `Não foi possível consultar o Claude Code: ${redact((error as Error).message)}` });
     }
     return this.#state;
   }
@@ -149,13 +158,25 @@ export class ClaudeAccount {
    * Se o CLI exigir um terminal, a mensagem orienta a rodar o comando manualmente.
    */
   async login(): Promise<void> {
-    if (this.#login) return;
+    if (this.#login || this.#disposed) return;
     const exe = this.executable();
     if (!exe) {
       await this.refresh();
       return;
     }
-    await mkdir(this.#options.cwd, { recursive: true });
+    // Reserva o login antes de qualquer espera: um clique duplo não abre dois processos.
+    let cancelled = false;
+    this.#login = { kill: () => (cancelled = true) };
+    try {
+      await mkdir(this.#options.cwd, { recursive: true });
+    } catch (error) {
+      this.#login = null;
+      throw error;
+    }
+    if (cancelled || this.#disposed) {
+      this.#login = null;
+      return;
+    }
     const child = spawnExecutable(exe, [...(this.#options.prefixArgs ?? []), "auth", "login"], {
       cwd: this.#options.cwd,
       env: childEnv(this.#options.env),
@@ -170,6 +191,7 @@ export class ClaudeAccount {
       clearTimeout(timer);
       this.#login = null;
       this.#set({ loginInProgress: false });
+      if (this.#disposed) return;
       await this.refresh();
       if (!this.#state.loggedIn) {
         this.#set({

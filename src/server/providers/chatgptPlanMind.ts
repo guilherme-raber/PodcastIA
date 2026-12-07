@@ -103,45 +103,47 @@ export function createChatGptPlanMind(options: ChatGptPlanMindOptions): Mind {
         for (const text of segments) yield { type: "segment", text };
       };
 
-      for await (const message of readSse(response.body)) {
-        if (message.data === "[DONE]") break;
-        let event: Record<string, unknown>;
-        try {
-          event = JSON.parse(message.data) as Record<string, unknown>;
-        } catch {
-          continue;
+      try {
+        for await (const message of readSse(response.body)) {
+          if (message.data === "[DONE]") break;
+          let event: Record<string, unknown>;
+          try {
+            event = JSON.parse(message.data) as Record<string, unknown>;
+          } catch {
+            continue;
+          }
+          const type = (event.type as string | undefined) ?? message.event ?? "";
+          const resp = event.response as Record<string, unknown> | undefined;
+          if (resp && typeof resp.model === "string" && resp.model !== model) {
+            model = resp.model;
+            yield { type: "meta", effectiveModelId: model };
+          }
+          if (type === "response.output_text.delta" && typeof event.delta === "string") {
+            yield* emit(assembler.push(event.delta));
+            if (assembler.overflow) break;
+          } else if (type === "response.completed") {
+            completed = true;
+            break;
+          } else if (type === "response.failed") {
+            const code = errorCodeOf(resp ?? null);
+            const { kind, message: text } = classifyChatGptError(code ? 0 : 500, code);
+            throw new ParticipantError(kind, text);
+          } else if (type === "response.incomplete") {
+            throw new ParticipantError("protocol", "O ChatGPT devolveu uma resposta incompleta.");
+          } else if (type === "error") {
+            const { kind, message: text } = classifyChatGptError(0, errorCodeOf(event));
+            throw new ParticipantError(kind, text);
+          }
         }
-        const type = (event.type as string | undefined) ?? message.event ?? "";
-        const resp = event.response as Record<string, unknown> | undefined;
-        if (resp && typeof resp.model === "string" && resp.model !== model) {
-          model = resp.model;
-          yield { type: "meta", effectiveModelId: model };
-        }
-        if (type === "response.output_text.delta" && typeof event.delta === "string") {
-          yield* emit(assembler.push(event.delta));
-          if (assembler.overflow) break;
-        } else if (type === "response.completed") {
-          completed = true;
-          break;
-        } else if (type === "response.failed") {
-          const code = errorCodeOf(resp ?? null);
-          const { kind, message: text } = classifyChatGptError(code ? 0 : 500, code);
-          throw new ParticipantError(kind, text);
-        } else if (type === "response.incomplete") {
-          throw new ParticipantError("protocol", "O ChatGPT devolveu uma resposta incompleta.");
-        } else if (type === "error") {
-          const { kind, message: text } = classifyChatGptError(0, errorCodeOf(event));
-          throw new ParticipantError(kind, text);
-        }
-      }
-      if (!completed) {
-        // Fala longa demais: cancela o stream para não consumir cota com o que não será apresentado.
-        await response.body.cancel().catch(() => {});
-        if (!assembler.overflow) {
+        if (!completed && !assembler.overflow) {
           throw new ParticipantError("unavailable", "A resposta do ChatGPT terminou antes de ser concluída.");
         }
+        yield* emit(assembler.finish());
+      } finally {
+        // Qualquer saída antes do fim (fala longa demais, erro, interrupção) cancela o stream,
+        // para não consumir cota com o que não será apresentado.
+        if (!completed) await response.body.cancel().catch(() => {});
       }
-      yield* emit(assembler.finish());
     },
   };
 }

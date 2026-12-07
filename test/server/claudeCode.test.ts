@@ -114,6 +114,16 @@ describe("Claude Code CLI — processo isolado, sem ferramentas (executável fal
     expect((error as Error).name).toBe("AbortError");
   }, 15_000);
 
+  it("interrupção durante a preparação não chega a iniciar o CLI (nenhuma cota gasta)", async () => {
+    const abort = new AbortController();
+    const pending = run("hang", abort.signal, 2500);
+    abort.abort(); // a fala ainda está criando o diretório temporário
+    const { error } = await pending;
+    expect((error as Error).name).toBe("AbortError");
+    await expect(readFile(report, "utf8")).rejects.toThrow(); // o executável nunca rodou
+    expect(await readdir(join(dir, "work"))).toEqual([]);
+  }, 15_000);
+
   it("processo mudo além do tempo limite vira 'indisponível'", async () => {
     const { error } = await run("hang", new AbortController().signal, 2500);
     expect(error).toMatchObject({ kind: "unavailable" });
@@ -137,6 +147,21 @@ describe("conta do Claude Code (auth status)", () => {
     expect(apiKey).toMatchObject({ loggedIn: true, usingSubscription: false });
     expect(apiKey.message).toMatch(/não pela assinatura/);
     expect(await account("logged-out").refresh()).toMatchObject({ loggedIn: false, usingSubscription: false });
+  }, 20_000);
+
+  it("clique duplo em conectar abre um único processo de login", async () => {
+    const acc = account("ok");
+    await Promise.all([acc.login(), acc.login()]);
+    await new Promise<void>((resolve) => {
+      const off = acc.onChange(() => {
+        if (!acc.state().loginInProgress) {
+          off();
+          resolve();
+        }
+      });
+    });
+    await acc.dispose();
+    expect((await readFile(`${report}.logins`, "utf8")).trim().split("\n")).toHaveLength(1);
   }, 20_000);
 
   it("informa quando o Claude Code não está instalado", async () => {

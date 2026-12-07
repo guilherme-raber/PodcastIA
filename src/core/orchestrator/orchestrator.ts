@@ -31,6 +31,8 @@ export interface OrchestratorOptions {
   readonly showName?: () => string;
   /** Observa cada evento aplicado com sucesso (registro da sessão). */
   readonly onEvent?: (event: SessionCommand | RuntimeEvent, state: SessionState) => void;
+  /** Detalhes técnicos de falhas inesperadas: vão só para o log do servidor, nunca para as telas. */
+  readonly onInternalError?: (participantId: string, error: unknown) => void;
 }
 
 /** Estado de execução de uma fala de IA em andamento (fora do estado serializável). */
@@ -63,6 +65,7 @@ export class Orchestrator {
   readonly #turnGapMs: Range;
   readonly #showName: () => string;
   readonly #onEvent: OrchestratorOptions["onEvent"];
+  readonly #onInternalError: OrchestratorOptions["onInternalError"];
   readonly #listeners = new Set<(snapshot: SessionSnapshot) => void>();
 
   #state: SessionState = initialSessionState();
@@ -83,6 +86,7 @@ export class Orchestrator {
     this.#turnGapMs = options.turnGapMs ?? [350, 900];
     this.#showName = options.showName ?? (() => "");
     this.#onEvent = options.onEvent;
+    this.#onInternalError = options.onInternalError;
   }
 
   static #check(roster: readonly ParticipantProfile[], agents: Readonly<Record<string, AiAgent>>): void {
@@ -314,7 +318,10 @@ export class Orchestrator {
     this.#teardownTurn();
     const known = error instanceof ParticipantError;
     const kind = known ? error.kind : "unavailable";
-    const message = error instanceof Error ? error.message : String(error);
+    // Só mensagens de ParticipantError (escritas para o usuário) chegam às telas e ao registro.
+    // Erros inesperados podem conter caminhos locais ou saídas de processos: ficam no log.
+    if (!known) this.#onInternalError?.(speakerId, error);
+    const message = known ? error.message : "Falha inesperada do participante. Detalhes no log do servidor.";
     this.#dispatch({ type: "utterance.failed", utteranceId: turn.utteranceId, reason: message });
     this.#dispatch({
       type: "session.autoPause",

@@ -117,6 +117,11 @@ describe("pausa automática por falha de participante (ADR 0012)", () => {
     env.orchestrator.execute({ type: "session.start" });
     await env.clock.advanceUntil(() => env.orchestrator.state.phase === "paused", 60_000);
     expect(["protocol", "unavailable"]).toContain(env.orchestrator.state.notice?.kind);
+    // A mensagem técnica do erro inesperado nunca chega às telas nem ao registro.
+    if (env.orchestrator.state.notice?.participantId === "ai-2") {
+      expect(env.orchestrator.state.notice.message).not.toMatch(/conexão caiu/);
+      expect(env.orchestrator.state.utterances.map((u) => u.failureReason ?? "").join(" ")).not.toMatch(/conexão caiu/);
+    }
   });
 
   it("participantes só mudam antes de iniciar; fala digitada do apresentador entra no contexto", async () => {

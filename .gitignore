@@ -1,10 +1,51 @@
+# Repositório PÚBLICO — ver docs/adr/0011-higiene-do-repositorio-publico.md.
+# Esta lista é uma defesa adicional: o padrão é manter dados fora da pasta do projeto.
+
+# --- dependências e builds ---
 node_modules/
 dist/
 coverage/
+.vite/
 *.log
+
+# --- credenciais e segredos ---
 .env
 .env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+credentials*.json
+secrets*.json
+*.secret
+*.secrets
+
+# --- configuração privada do estúdio (só o exemplo é versionado) ---
+config/*
+!config/*.example.json
+
+# --- episódios, gravações, renders e exportações ---
+episodes/
+recordings/
+renders/
+exports/
+data/
+*.wav
+*.flac
+*.mp3
+*.m4a
+*.aac
+*.ogg
+*.opus
+*.mp4
+*.mov
+*.mkv
+*.webm
+# Fixtures pequenas e sintéticas de teste podem ser versionadas explicitamente:
+!test/fixtures/**
+
+# --- sistema e ferramentas locais ---
 .DS_Store
 Thumbs.db
-.vite/
 .claude/settings.local.json

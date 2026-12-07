@@ -1,0 +1,35 @@
+/*
+ * Tokens visuais compartilhados. Fontes do sistema (Windows 11): nenhuma
+ * dependência de CDN, funciona offline durante a gravação.
+ */
+:root {
+  --bg: #060709;
+  --bg-raised: #0d0f13;
+  --ink: #ece7de;
+  --ink-soft: rgba(236, 231, 222, 0.62);
+  --ink-faint: rgba(236, 231, 222, 0.34);
+  --hairline: rgba(236, 231, 222, 0.09);
+  --live: #e5484d;
+  --warn: #e2b55c;
+
+  --font-serif: "Sitka Display", "Sitka Heading", "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+  --font-sans: "Segoe UI Variable Display", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --font-text: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+
+  color-scheme: dark;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-text);
+  -webkit-font-smoothing: antialiased;
+}

@@ -1,0 +1,377 @@
+/* Palco: superfície fixa de 1920×1080, escalada para caber na janela. */
+
+html,
+body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #000;
+}
+
+#viewport {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+}
+
+#stage {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1920px;
+  height: 1080px;
+  transform-origin: 0 0;
+  overflow: hidden;
+  background:
+    radial-gradient(120% 90% at 50% 0%, #10131a 0%, transparent 60%),
+    var(--bg);
+  isolation: isolate;
+  cursor: none;
+}
+
+/* ---------- atmosfera ---------- */
+
+.spotlight {
+  position: absolute;
+  top: 300px;
+  left: var(--spot-x, 960px);
+  width: 1100px;
+  height: 900px;
+  transform: translateX(-50%);
+  background: radial-gradient(closest-side, var(--spot-color, rgba(236, 231, 222, 0.07)), transparent 100%);
+  opacity: var(--spot-opacity, 0);
+  transition:
+    left 900ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 700ms ease,
+    background 700ms ease;
+  z-index: 0;
+  pointer-events: none;
+}
+
+.vignette {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(130% 100% at 50% 45%, transparent 55%, rgba(0, 0, 0, 0.75) 100%);
+  z-index: 1;
+  pointer-events: none;
+}
+
+.grain {
+  position: absolute;
+  inset: 0;
+  opacity: 0.07;
+  mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='220' height='220'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 0.9 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+  z-index: 2;
+  pointer-events: none;
+}
+
+.frame {
+  position: absolute;
+  inset: 44px;
+  border: 1px solid var(--hairline);
+  z-index: 2;
+  pointer-events: none;
+}
+
+/* ---------- topo ---------- */
+
+.topbar {
+  position: absolute;
+  top: 78px;
+  left: 96px;
+  right: 96px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  z-index: 3;
+}
+
+.wordmark {
+  font-family: var(--font-sans);
+  font-size: 22px;
+  font-weight: 300;
+  letter-spacing: 0.32em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+
+.wordmark span {
+  font-weight: 600;
+  color: var(--ink);
+  letter-spacing: 0.18em;
+}
+
+.onair {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  font-family: var(--font-sans);
+  font-size: 20px;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+
+.onair-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--ink-faint);
+  transition: background 400ms ease, box-shadow 400ms ease;
+}
+
+#stage[data-phase="running"] .onair-dot {
+  background: var(--live);
+  box-shadow: 0 0 14px rgba(229, 72, 77, 0.8);
+  animation: breathe 2.4s ease-in-out infinite;
+}
+
+#stage[data-phase="paused"] .onair-dot {
+  background: var(--warn);
+}
+
+.onair-sep {
+  width: 1px;
+  height: 22px;
+  background: var(--hairline);
+}
+
+.timer {
+  font-family: var(--font-sans);
+  font-size: 26px;
+  font-weight: 300;
+  letter-spacing: 0.08em;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+
+#stage[data-phase="paused"] .timer {
+  animation: blink 1.6s steps(1) infinite;
+}
+
+/* ---------- tema ---------- */
+
+.topic {
+  position: absolute;
+  top: 188px;
+  left: 200px;
+  right: 200px;
+  text-align: center;
+  z-index: 3;
+}
+
+.eyebrow {
+  font-family: var(--font-sans);
+  font-size: 17px;
+  letter-spacing: 0.42em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+  margin-bottom: 22px;
+}
+
+.topic-title {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-weight: 400;
+  font-size: 66px;
+  line-height: 1.12;
+  letter-spacing: -0.005em;
+  color: var(--ink);
+  text-wrap: balance;
+}
+
+.topic-title[data-size="m"] {
+  font-size: 54px;
+}
+
+.topic-title[data-size="s"] {
+  font-size: 44px;
+}
+
+.topic-title:empty::before {
+  content: "Tema a definir";
+  color: var(--ink-faint);
+  font-style: italic;
+}
+
+/* ---------- participantes ---------- */
+
+.participants {
+  position: absolute;
+  top: 430px;
+  left: 120px;
+  right: 120px;
+  display: grid;
+  grid-template-columns: repeat(var(--count, 3), 1fr);
+  gap: 60px;
+  z-index: 3;
+}
+
+.participant {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  opacity: 0.5;
+  transform: translateY(6px);
+  transition:
+    opacity 600ms ease,
+    transform 800ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.participant[data-floor="true"] {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.wave-wrap {
+  width: 100%;
+  height: 190px;
+}
+
+.wave {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.accent-rule {
+  width: 36px;
+  height: 2px;
+  margin: 26px 0 30px;
+  background: var(--accent);
+  opacity: 0.35;
+  transition: width 700ms cubic-bezier(0.22, 1, 0.36, 1), opacity 500ms ease;
+}
+
+.participant[data-floor="true"] .accent-rule {
+  width: 84px;
+  opacity: 1;
+}
+
+.name {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: 50px;
+  font-weight: 300;
+  letter-spacing: 0.01em;
+  color: var(--ink);
+}
+
+.model {
+  margin-top: 14px;
+  font-family: var(--font-sans);
+  font-size: 15px;
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
+
+.activity {
+  margin-top: 22px;
+  min-height: 24px;
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-size: 22px;
+  color: var(--ink-soft);
+  transition: color 400ms ease;
+}
+
+.participant[data-floor="true"] .activity {
+  color: var(--accent);
+}
+
+.participant[data-activity="thinking"] .activity::after {
+  content: "";
+  display: inline-block;
+  width: 1.2em;
+  text-align: left;
+  animation: ellipsis 1.4s steps(4) infinite;
+}
+
+/* ---------- legenda ---------- */
+
+.caption {
+  position: absolute;
+  left: 260px;
+  right: 260px;
+  bottom: 84px;
+  text-align: center;
+  z-index: 3;
+  opacity: 0;
+  transform: translateY(8px);
+  transition:
+    opacity 500ms ease,
+    transform 500ms ease;
+}
+
+.caption[data-visible="true"] {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.caption-who {
+  font-family: var(--font-sans);
+  font-size: 15px;
+  letter-spacing: 0.32em;
+  text-transform: uppercase;
+  color: var(--accent, var(--ink-faint));
+  margin-bottom: 12px;
+}
+
+.caption-text {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 28px;
+  line-height: 1.38;
+  color: var(--ink);
+  text-wrap: balance;
+  /* Nunca mais que duas linhas: o início da fala sai pela esquerda (ver tail() em stage.ts). */
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+#stage[data-captions="off"] .caption {
+  display: none;
+}
+
+/* ---------- animações ---------- */
+
+@keyframes breathe {
+  50% {
+    box-shadow: 0 0 4px rgba(229, 72, 77, 0.4);
+    opacity: 0.7;
+  }
+}
+
+@keyframes blink {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@keyframes ellipsis {
+  0% {
+    content: "";
+  }
+  25% {
+    content: ".";
+  }
+  50% {
+    content: "..";
+  }
+  75% {
+    content: "...";
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .onair-dot,
+  .timer,
+  .participant[data-activity="thinking"] .activity::after {
+    animation: none !important;
+  }
+}

@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>PodcastIA — Palco</title>
+    <link rel="stylesheet" href="../shared/tokens.css" />
+    <link rel="stylesheet" href="./stage.css" />
+  </head>
+  <body>
+    <div id="viewport">
+      <main id="stage" data-phase="idle" aria-live="off">
+        <div class="spotlight" id="spotlight"></div>
+        <div class="vignette"></div>
+        <div class="grain"></div>
+        <div class="frame"></div>
+
+        <header class="topbar">
+          <div class="wordmark">Podcast<span>IA</span></div>
+          <div class="onair">
+            <span class="onair-dot"></span>
+            <span class="onair-label" id="phase-label">Em preparação</span>
+            <span class="onair-sep"></span>
+            <time class="timer" id="timer">00:00</time>
+          </div>
+        </header>
+
+        <section class="topic">
+          <div class="eyebrow">Tema do episódio</div>
+          <h1 id="topic" class="topic-title"></h1>
+        </section>
+
+        <section class="participants" id="participants"></section>
+
+        <section class="caption" id="caption" data-visible="false">
+          <div class="caption-who" id="caption-who"></div>
+          <p class="caption-text" id="caption-text"></p>
+        </section>
+      </main>
+    </div>
+    <template id="participant-template">
+      <article class="participant" data-activity="idle">
+        <div class="wave-wrap"><canvas class="wave"></canvas></div>
+        <div class="accent-rule"></div>
+        <h2 class="name"></h2>
+        <div class="model"></div>
+        <div class="activity"></div>
+      </article>
+    </template>
+    <script type="module" src="./stage.ts"></script>
+  </body>
+</html>

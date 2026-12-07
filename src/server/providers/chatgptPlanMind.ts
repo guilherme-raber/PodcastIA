@@ -93,6 +93,12 @@ export function createChatGptPlanMind(options: ChatGptPlanMindOptions): Mind {
         throw new ParticipantError(kind, message);
       }
 
+      // Cabeçalhos de limite/uso, se o servidor enviar (sem segredos): medição de cota.
+      const usageHeaders = [...response.headers].filter(
+        ([k]) => /^x-(codex|ratelimit|openai-usage)/i.test(k) && !/turn-state/i.test(k), // turn-state é um estado opaco
+      );
+      if (usageHeaders.length > 0) options.log(`ChatGPT cabeçalhos de uso: ${redact(usageHeaders.map(([k, v]) => `${k}=${v}`).join("; ")).slice(0, 600)}`);
+
       const assembler = new SpeechAssembler(request.roster, request.self.id);
       let model: string | null = null;
       let effort: string | null = null;

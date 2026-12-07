@@ -84,8 +84,9 @@ export function classifyClaudeFailure(text: string): ParticipantError {
  * encerra a fala ao primeiro sinal documentado de que a assinatura acabou ou de que o uso pode
  * passar para os créditos (`rate_limit_event`, SDKRateLimitEvent / RateLimitInfo):
  * - `status: "rejected"` ou `errorCode: "credits_required"`: limite da assinatura atingido;
- * - `rateLimitType`/`rate_limit_type` = `"overage"`, ou `overageStatus`/`overage_status` com o
- *   limite do plano já não "allowed": o uso passou (ou vai passar) para os créditos;
+ * - `isUsingOverage: true` ou `rateLimitType`/`rate_limit_type` = `"overage"`: uso em créditos;
+ * - `overageStatus`/`overage_status` diferente de `"rejected"`: créditos disponíveis na conta
+ *   (política do responsável: nenhum risco de cobrança, então o PodcastIA não fala com eles ligados);
  * - `status: "allowed_warning"` com `overageEnabled: true`: perto do limite COM créditos ligados.
  * Limitação: a documentação não diz se o evento chega antes ou depois da cobrança da requisição.
  */
@@ -94,8 +95,13 @@ export function creditRisk(info: Record<string, unknown>): string | null {
   const type = info.rateLimitType ?? info.rate_limit_type;
   const overage = info.overageStatus ?? info.overage_status;
   if (status === "rejected" || info.errorCode === "credits_required") return "Limite de uso da assinatura Claude atingido.";
-  if (type === "overage" || (typeof overage === "string" && overage !== "rejected" && status !== "allowed")) {
+  if (info.isUsingOverage === true || type === "overage") {
     return "O Claude indicou uso de créditos adicionais (overage). Episódio pausado: o PodcastIA só usa a cota da assinatura.";
+  }
+  // Formato real observado (2026-12-07, CLI 2.1.339): com créditos desligados vem
+  // overageStatus "rejected" e overageDisabledReason. Qualquer outro valor = créditos disponíveis.
+  if (typeof overage === "string" && overage !== "rejected") {
+    return "A conta Claude está com créditos adicionais disponíveis. Episódio pausado: desligue os créditos (Settings › Usage) para usar o PodcastIA.";
   }
   if (status === "allowed_warning" && info.overageEnabled === true) {
     return "Assinatura Claude perto do limite e créditos adicionais ligados na conta. Episódio pausado para não consumir créditos.";
@@ -204,6 +210,8 @@ export function createClaudeCodeMind(options: ClaudeCodeMindOptions): Mind {
             }
             case "rate_limit_event": {
               const info = (msg.rate_limit_info as Record<string, unknown> | undefined) ?? {};
+              // Registro do formato real (sem segredos): valida a salvaguarda e mede a cota.
+              options.log(`Claude rate_limit_event: ${redact(JSON.stringify(info)).slice(0, 400)}`);
               const risk = creditRisk(info);
               if (risk) {
                 // Nunca compra créditos nem espera: pausa o episódio (ADR 0012).

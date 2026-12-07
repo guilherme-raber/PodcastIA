@@ -18,7 +18,7 @@
 | **PoC-1b** | Conversa real em texto pelas assinaturas ([estado](poc-1b-status.md)) | incrementos 1 e 2 prontos |
 | ↳ 1b.R | Revisão independente, correções, integração das branches, guia de contas | ✅ concluída (PRs #1–#3 na `main`) |
 | ↳ 1b.A | Contas reais conectadas, **sem nenhuma requisição de inferência** | ✅ contas verificadas; esforço configurável; salvaguarda de créditos |
-| ↳ 1b.S | Primeiras requisições reais e sessão curta em texto, com medições | ⏸️ aguarda a decisão sobre os créditos ([estudo](estudos/creditos-por-app.md)) |
+| ↳ 1b.S | Primeiras requisições reais e sessão curta em texto, com medições | ✅ teste de fumaça real: esforço, streaming, interrupção e identidade ([evidências](poc-1b-status.md)) |
 | PoC-2 | Voz local em pt-BR: Piper × Kokoro, uma voz por participante | base de áudio pronta (WAV, envelope, faixas); motores aguardam a autorização dos downloads |
 | PoC-3 | Reprodução do áudio e ondas sonoras derivadas do áudio real | — |
 | PoC-4 | Gravação por participante, pacote do episódio, persistência e *replay* | — |

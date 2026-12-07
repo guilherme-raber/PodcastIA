@@ -134,7 +134,20 @@ describe("Claude Code CLI — processo isolado, sem ferramentas (executável fal
     expect(creditRisk({ status: "allowed", errorCode: "credits_required" })).toMatch(/Limite/);
     expect(creditRisk({ status: "allowed", rate_limit_type: "overage" })).toMatch(/créditos/);
     expect(creditRisk({ status: "allowed_warning", overage_status: "allowed" })).toMatch(/créditos/);
+    expect(creditRisk({ status: "allowed", overageStatus: "allowed" })).toMatch(/créditos adicionais disponíveis/);
+    expect(creditRisk({ status: "allowed", isUsingOverage: true })).toMatch(/créditos/);
     expect(creditRisk({ status: "allowed", overageStatus: "rejected" })).toBeNull();
+    // Evento real (CLI 2.1.339, conta Pro com créditos desligados): segue normalmente.
+    const real = {
+      status: "allowed",
+      resetsAt: 1796696400,
+      rateLimitType: "five_hour",
+      overageStatus: "rejected",
+      overageDisabledReason: "org_level_disabled",
+      isUsingOverage: false,
+      unifiedWindows: { five_hour: { utilization: 0.73, resetsAt: 1796696400, status: "allowed" } },
+    };
+    expect(creditRisk(real)).toBeNull();
   });
 
   it("limite informado no resultado e falta de login são classificados", async () => {

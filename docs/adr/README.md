@@ -6,7 +6,7 @@
 | [0002](0002-orquestrador-no-servidor.md) | Orquestrador no servidor; telas `/stage` e `/control` | aceita, emendada |
 | [0003](0003-maquina-de-estados-pausa-interrupcao.md) | Máquina de estados pura; pausa ≠ interrupção; gerado ≠ apresentado | aceita |
 | [0004](0004-contratos-mind-voice-levelsource.md) | Contratos Mind, Voice e LevelSource | aceita, emendada |
-| [0005](0005-seguranca-local.md) | Servidor acessível só pela própria máquina | aceita |
+| [0005](0005-seguranca-local.md) | Servidor acessível só pela própria máquina | aceita, emendada |
 | [0006](0006-pacote-do-episodio.md) | Pacote do episódio e registro de eventos | aceita (direção) |
 | [0007](0007-separacao-geracao-reproducao-gravacao-pos.md) | Separação entre geração, reprodução, gravação e pós-produção | aceita |
 | [0008](0008-relogio-de-midia.md) | Relógio de mídia como referência da linha do tempo | proposta |

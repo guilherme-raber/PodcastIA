@@ -2,7 +2,7 @@
 
 Estúdio local e autossuficiente para produzir podcasts com IA. Ele conduz uma conversa ao vivo entre um apresentador humano e modelos de IA de fornecedores configuráveis, grava cada participante e transforma a gravação em episódios, cortes, Shorts, legendas e metadados, sem repetir a conversa. O OBS Studio é uma integração opcional. Veja a [visão do produto](docs/visao.md) e o [roadmap](docs/roadmap.md).
 
-> **Estado atual: PoC-1b (incremento 1).** Conversa em texto com participantes reais pelas **suas assinaturas existentes**: Claude Pro pelo Claude Code CLI oficial e ChatGPT Plus pelo Sign in with ChatGPT. **Nenhuma chave de API e custo adicional zero.** Ainda sem voz, gravação de áudio e vídeo. Veja o [estado da PoC-1b](docs/poc-1b-status.md).
+> **Estado atual: PoC-1b (incremento 1, revisado).** Conversa em texto com participantes reais pelas **suas assinaturas existentes**: Claude Pro pelo Claude Code CLI oficial e ChatGPT Plus pelo Sign in with ChatGPT. **Nenhuma chave de API e custo adicional zero.** Ainda sem voz, gravação de áudio e vídeo. Veja o [estado da PoC-1b](docs/poc-1b-status.md).
 
 > **Repositório público.** Configuração, credenciais e registros ficam na pasta de dados do usuário (`%LOCALAPPDATA%PodcastIA`), nunca no projeto. Veja a [ADR 0011](docs/adr/0011-higiene-do-repositorio-publico.md).
 
@@ -47,9 +47,11 @@ $env:PODCASTIA_PORT = "5181"; npm run dev
 
 ## Usando suas assinaturas (sem chave de API)
 
+O passo a passo completo, com as fontes oficiais, está no [guia de conexão das contas](docs/guia-contas.md).
+
 1. **Claude Pro:** instale o Claude Code pelo procedimento oficial ([documentação](https://code.claude.com/docs)). No `/control`, em *Contas*, clique em **Conectar conta Claude** (ou rode `claude auth login` num terminal). O PodcastIA só aceita o login pela **conta Claude** (assinatura), nunca por chave de API.
 2. **ChatGPT Plus:** no `/control`, clique em **Continue with ChatGPT** e autorize o uso do plano na página oficial da OpenAI.
-3. **Créditos adicionais desligados:** confira nas duas contas (Claude: *Configurações › Uso › Créditos de uso*; ChatGPT: *Configurações › Uso*, opção de permitir que outros apps usem créditos) e confirme no `/control`.
+3. **Créditos adicionais desligados:** confira nas duas contas (Claude: *Settings › Usage › Usage credits*; ChatGPT: *Settings › Usage › App limits* e recarga automática) e confirme no `/control`.
 4. Em **Participantes**, escolha o fornecedor e o modelo de cada IA, defina os nomes de exibição e salve. Nenhum arquivo JSON precisa ser editado.
 5. Defina o tema e clique em **Iniciar**. Se a cota de alguma conta acabar, o episódio **pausa sozinho** e mostra o motivo; retome manualmente depois.
 
@@ -112,5 +114,5 @@ docs/            visão, roadmap, arquitetura, ADRs e relatório de validação
 - [Arquitetura](docs/arquitetura.md)
 - Decisões (ADRs): [docs/adr/](docs/adr/README.md)
 - [Validação da PoC-0](docs/poc-0-validacao.md)
-- [Estado da PoC-1b](docs/poc-1b-status.md)
+- [Estado da PoC-1b](docs/poc-1b-status.md) e [guia de conexão das contas](docs/guia-contas.md)
 - Estudos: [viabilidade](docs/estudos/poc-1a-viabilidade.md) e [revisão sobre as assinaturas](docs/estudos/poc-1a-revisao-assinaturas.md)

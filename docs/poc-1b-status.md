@@ -81,7 +81,7 @@
 | Verificação | Resultado |
 | --- | --- |
 | `npm run typecheck` (servidor, web, testes) | sem erros |
-| `npm test` | **103 testes, 12 arquivos, todos passando** (incluindo DPAPI real nesta máquina) |
+| `npm test` | **133 testes, 16 arquivos, todos passando** após a revisão independente (incluindo DPAPI real nesta máquina) |
 | `npm run build` | sucesso |
 | Testes de mutação nos pontos críticos | ferramentas não desligadas, ambiente não filtrado, pausa automática removida, nonce não verificado e renovação concorrente: **todos detectados**. A remoção do filtro de variáveis proibidas não é detectada porque a lista de permitidas já as exclui (duas camadas) |
 | Teste de ponta a ponta (servidor completo, servidores falsos) | configuração pela interface → bloqueio sem confirmação → login ChatGPT completo por redirecionamentos → Claude Code com assinatura → episódio com as duas IAs → modelos solicitado e efetivo registrados → cota esgotada pausa com aviso → nenhum token em mensagens ou registros → `manifest.json` e `events.jsonl` corretos |
@@ -105,6 +105,44 @@
 | Sem edição manual de JSON | ✅ |
 | Testes simulados e CI | ✅ (resultado do CI no PR/branch) |
 | Confirmação antes da primeira requisição real | ⏸️ **Nenhuma requisição real foi feita.** Aguardando a sua confirmação |
+
+## Revisão independente (2026-12-07)
+
+Dois subagentes revisaram o código sem editá-lo, cada um num foco: segurança e autenticação; concorrência, streaming e sessões. Um terceiro conferiu na documentação oficial a instalação, os logins, os créditos e os níveis de esforço; o resultado está no [guia de contas](guia-contas.md).
+
+Achados **confirmados**:
+- todos foram corrigidos;
+- cada um ganhou um teste que **falhava no código anterior** e passa agora;
+- os testes de compatibilidade (que passam antes e depois) estão marcados como tal.
+
+| Área | Achado | Correção |
+| --- | --- | --- |
+| Autenticação | Desconectar (ou fazer um novo login) durante uma renovação de token fazia os tokens antigos voltarem | Contador de geração: o resultado de uma renovação antiga é descartado; o cofre grava na ordem das chamadas |
+| Autenticação | A memória era atualizada antes do cofre: uma falha de gravação deixava o disco com um token já trocado | Grava primeiro no cofre, depois na memória |
+| Autenticação | Qualquer site podia cancelar um login em andamento chamando `/auth/callback?state=x` | Retorno com `state` errado não altera nada; o login pendente é consumido assim que o `state` confere (retornos duplicados não trocam o código duas vezes) |
+| Autenticação | Emissor da descoberta OpenID aceito sem conferência; uma chave JWKS malformada derrubava a verificação; tipo de chave não conferido com o algoritmo | Emissor precisa ser o servidor de autenticação; chaves filtradas por `kty`/`crv`/`use`, cada uma testada isoladamente |
+| Segurança local | O comando do Claude Code aceitava qualquer executável, inclusive caminhos de rede | Só `claude`/`claude.exe`/`claude.cmd` ou caminho absoluto local até ele ([ADR 0005, emenda](adr/0005-seguranca-local.md)) |
+| Segurança local | `powershell.exe`, `cmd.exe` e `taskkill` chamados pelo nome | Caminhos absolutos em `System32`; o PowerShell da DPAPI tem tempo limite de 15 s |
+| Segurança local | Pasta de dados chamada `..algo` dentro do projeto passava na verificação; junções não eram seguidas | Comparação correta de caminhos relativos e de caminhos reais |
+| Segurança local | Erros inesperados (com caminhos locais) apareciam no palco e no registro | Mensagem genérica nas telas; detalhe mascarado só no log do servidor |
+| Segurança local | Janela de login abria com `window.opener` | `noopener,noreferrer` |
+| Validação | Modelo começando com `-` seria lido como opção do CLI | Recusado |
+| Cota | Interromper uma fala do Claude durante a preparação não impedia o processo de iniciar: a requisição saía, gastando cota | O cancelamento é conferido antes de iniciar o processo; a pasta temporária é apagada em todos os caminhos |
+| Streaming | `\r\n` dividido entre dois blocos de rede juntava dois eventos SSE, perdendo trechos ou o fim da resposta | Normalização no buffer inteiro, com `\r` retido entre blocos; `\r` sozinho aceito |
+| Streaming | Erros no meio do stream do ChatGPT não cancelavam o corpo da resposta | Qualquer saída antes do fim cancela o stream |
+| Streaming | Depois do corte de fala longa, um trecho final ainda era aceito (fala com lacuna) | Nada é aceito depois do corte |
+| Registro | O encerramento perdia a fala em andamento; a tomada de palavra podia gravar de novo uma fala já gravada | Cada fala encerrada é gravada exatamente uma vez, inclusive no encerramento |
+| Sessões | Clique duplo em "Conectar conta Claude" abria dois processos de login; consultas sobrepostas terminavam fora de ordem | Login reservado antes de qualquer espera; só a consulta mais recente altera o estado |
+| Sessões | Gravações concorrentes da configuração podiam terminar fora de ordem (desfazer a confirmação de créditos podia ser perdido) | Gravações em fila |
+| Sessões | `taskkill` bloqueava o servidor por cerca de 100 ms ao fim de cada fala do Claude | Encerramento assíncrono |
+| Sessões | Fechar o servidor no meio de um episódio não registrava o fim; restos de falas ficavam na pasta de trabalho | O fechamento encerra o episódio; a inicialização limpa a pasta de trabalho |
+
+**Comportamento confirmado, sem mudança.** Durante uma **pausa**, a geração da fala atual continua até o fim e o texto fica guardado para depois da retomada. O gasto fica limitado a essa fala (no máximo 1.200 caracteres), e nenhuma fala nova começa enquanto o episódio estiver pausado. Interromper ou encerrar cancela a geração.
+
+**Pendentes para a etapa 1b.S** (precisam do CLI real):
+- confirmar com um `CLAUDE.md` de teste que `--setting-sources local` não carrega instruções de pastas acima nem do usuário;
+- conferir se a verificação da conta (`auth status`) e as falas usam a mesma configuração do CLI.
+
 
 ## Limitações e pontos em aberto
 

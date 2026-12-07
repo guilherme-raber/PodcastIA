@@ -214,7 +214,7 @@ Autorizadas pelo responsável depois de desligar os créditos adicionais nas dua
 | Esforço no Claude | ⚠️ `--effort medium` aceito sem erro, mas o CLI não informa o esforço efetivo, que fica registrado como "não informado". Pela documentação, `medium` é o padrão do Sonnet 5.5 |
 | Interrupção | ✅ A fala do Claude foi interrompida no meio do stream. Ficou como `interrupted`, com o texto realmente apresentado ("Faz sentido, Luna, a manhã"); o processo foi encerrado e a pasta temporária apagada |
 | Registro de identidade | ✅ `manifest.json` com nomes, fornecedores, modelos e esforços solicitados. `events.jsonl` com modelo e esforço efetivos por fala |
-| `--setting-sources local` | ✅ Um `CLAUDE.md` canário na pasta de dados pedia uma palavra-código; ela não apareceu. O canário foi removido depois |
+| `--setting-sources local` | ✅ Refeito corretamente: um `CLAUDE.md` canário gravado na pasta de dados **real** pedia uma palavra-código, e uma fala curta (`sonnet`, `--effort low`) não a usou. O canário foi removido. **Correção:** a primeira tentativa era inválida, porque o arquivo tinha ido para a pasta virtual do app Claude, invisível para o servidor (ver abaixo) |
 | Evento de limite real do Claude | `{"status":"allowed","rateLimitType":"five_hour","overageStatus":"rejected","overageDisabledReason":"org_level_disabled","isUsingOverage":false,…}`: **créditos desligados confirmados pelo próprio serviço** |
 | Salvaguarda de créditos | Ajustada ao formato real: pausa com `isUsingOverage: true`, com tipo `overage`, ou com `overageStatus` diferente de `rejected` (créditos disponíveis) |
 | Cota | Duas rodadas (5 falas reais) mais o uso desta sessão de desenvolvimento: a janela de 5 horas do Claude foi de 69% para 73%. O ChatGPT não envia cabeçalhos de uso (só `x-codex-turn-state`, que é opaco e não é registrado) |
@@ -223,6 +223,8 @@ Autorizadas pelo responsável depois de desligar os créditos adicionais nas dua
 **Observações:**
 - Nenhuma pausa por cota ou incompatibilidade ocorreu, e nenhum modelo nem nível foi trocado.
 - O reinício automático do modo `dev` (`--watch`) deixou um processo órfão na porta 5180 depois de duas edições seguidas. Para sessões reais, use o novo `npm run studio`, sem observação de arquivos.
+
+**Ambiente: virtualização do app Claude (MSIX).** Processos iniciados pelo shell desta sessão de desenvolvimento gravam `%LOCALAPPDATA%` numa pasta virtual (`…\Packages\AnthropicPBC.Claude_…\LocalCache\Local`). O servidor do PodcastIA, iniciado no terminal do painel, usa a pasta **real**. Ferramentas, canários e renders precisam ser criados pelo terminal do painel, ou copiados para a pasta real.
 
 ## Limitações e pontos em aberto
 

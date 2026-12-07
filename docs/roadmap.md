@@ -19,13 +19,13 @@
 | ↳ 1b.R | Revisão independente, correções, integração das branches, guia de contas | ✅ concluída (PRs #1–#3 na `main`) |
 | ↳ 1b.A | Contas reais conectadas, **sem nenhuma requisição de inferência** | ✅ contas verificadas; esforço configurável; salvaguarda de créditos |
 | ↳ 1b.S | Primeiras requisições reais e sessão curta em texto, com medições | ✅ teste de fumaça real: esforço, streaming, interrupção e identidade ([evidências](poc-1b-status.md)) |
-| PoC-2 | Voz local em pt-BR: Piper × Kokoro, uma voz por participante | base de áudio pronta (WAV, envelope, faixas); motores aguardam a autorização dos downloads |
-| PoC-3 | Reprodução do áudio e ondas sonoras derivadas do áudio real | — |
-| PoC-4 | Gravação por participante, pacote do episódio, persistência e *replay* | — |
-| PoC-5 | Transcrição com timestamps e legendas SRT/VTT sincronizadas | — |
-| PoC-6 | Render local com FFmpeg: MP4 1920×1080 sem OBS | — |
+| PoC-2 | Voz local em pt-BR: Piper × Kokoro, uma voz por participante | ✅ técnica: motores instalados e verificados, RTF de 0,03 a 0,23, 3 vozes escolhidas ([estudo](estudos/poc-2-vozes.md)); falta a audição às cegas do responsável |
+| PoC-3 | Reprodução do áudio e ondas sonoras derivadas do áudio real | ◐ relógio de mídia no servidor (tempo ativo do episódio); texto no tempo do áudio; ondas reais no vídeo. Falta tocar o áudio no palco ao vivo |
+| PoC-4 | Gravação por participante, pacote do episódio, persistência e *replay* | ◐ clipes, cortes, 3 faixas de 48 kHz alinhadas e mix. Falta o *replay* no palco |
+| PoC-5 | Transcrição com timestamps e legendas SRT/VTT sincronizadas | ✅ transcript.json, SRT, VTT e ASS a partir dos clipes tocados (tempo por frase; palavra estimada) |
+| PoC-6 | Render local com FFmpeg: MP4 1920×1080 sem OBS | ✅ H.264 High + AAC 48 kHz; ensaio de 71 s renderizado em cerca de 11 s |
 | PoC-7 | Edição não destrutiva e re-render | — |
-| **Marco E1** | Primeiro episódio experimental audiovisual (5 min) | — |
+| **Marco E1** | Primeiro episódio experimental audiovisual (5 min) | ⏸️ ensaio simulado completo até o MP4 feito; episódio real aguarda a renovação da cota do Claude (janela de 5 h em 95%) |
 | Depois | Voz do apresentador humano (STT), Shorts 1080×1920, títulos e descrições, biblioteca de episódios | — |
 
 A ordem segue a dependência real: não há o que gravar sem voz, não há o que legendar sem gravação com tempo, e não há o que renderizar sem legendas e níveis de áudio. Cada etapa é pequena o bastante para ser revisada sozinha.

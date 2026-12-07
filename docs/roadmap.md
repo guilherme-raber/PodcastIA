@@ -10,7 +10,7 @@ A prioridade é **validar primeiro a viabilidade técnica, econômica e editoria
 | Etapa | Entrega verificável | Custos de API? |
 | --- | --- | --- |
 | ✅ **PoC-0** | Dinâmica e visual com participantes simulados (ver [validação](poc-0-validacao.md)) | Não |
-| **PoC-1a – Estudo de viabilidade** | Relatório com fontes oficiais e recomendação de caminho de acesso aos modelos e ao TTS | Não |
+| **PoC-1a – Estudo de viabilidade** | Relatório com fontes oficiais e recomendação de caminho de acesso aos modelos e ao TTS. **Entregue:** [estudo](estudos/poc-1a-viabilidade.md) e [ADR 0012](adr/0012-acesso-aos-modelos.md) (aguardando aprovação) | Não |
 | **PoC-1b – Conversa real em texto** | Episódios reais em texto, avaliados com critérios definidos antes; custos e latências medidos | Sim (com teto) |
 | PoC-2 – Base de gravação | Pacote do episódio completo, reconstrução do estado a partir do registro, *replay* | Não |
 | PoC-3 – Investigação de render | Candidatos comparados com medições; ADR de render; cena determinística | Não |

@@ -10,8 +10,8 @@ A prioridade é **validar primeiro a viabilidade técnica, econômica e editoria
 | Etapa | Entrega verificável | Custos de API? |
 | --- | --- | --- |
 | ✅ **PoC-0** | Dinâmica e visual com participantes simulados (ver [validação](poc-0-validacao.md)) | Não |
-| **PoC-1a – Estudo de viabilidade** | Relatório com fontes oficiais e recomendação de caminho de acesso aos modelos e ao TTS | Não |
-| **PoC-1b – Conversa real em texto** | Episódios reais em texto, avaliados com critérios definidos antes; custos e latências medidos | Sim (com teto) |
+| **PoC-1a – Estudo de viabilidade** | Relatório com fontes oficiais e recomendação de caminho de acesso aos modelos e ao TTS. **Entregue:** [estudo](estudos/poc-1a-viabilidade.md), [revisão sobre as assinaturas](estudos/poc-1a-revisao-assinaturas.md) e [ADR 0012](adr/0012-acesso-aos-modelos.md) (revisão 2, aguardando aprovação) | Não |
+| **PoC-1b – Conversa real em texto** | Episódios reais em texto pelas assinaturas Claude Pro e ChatGPT Plus, avaliados com critérios definidos antes; consumo de cota e latências medidos | **Não** (cota das assinaturas; orçamento adicional US$ 0) |
 | PoC-2 – Base de gravação | Pacote do episódio completo, reconstrução do estado a partir do registro, *replay* | Não |
 | PoC-3 – Investigação de render | Candidatos comparados com medições; ADR de render; cena determinística | Não |
 | PoC-4 – Motor de áudio | TTS com a voz de cada participante, relógio de mídia, gravação de clipes e microfone | Sim |
@@ -94,7 +94,7 @@ A recomendação aponta **um caminho principal e um alternativo** para cada forn
    - modelos solicitados e efetivos;
    - tokens, custos estimados e latências.
    O formato é **o subconjunto de eventos do futuro pacote do episódio** ([ADR 0006](adr/0006-pacote-do-episodio.md)), para não haver retrabalho na PoC-2.
-5. **Teto de custo por episódio** obrigatório: ao atingir o teto, o episódio é encerrado de forma explícita.
+5. **Custo adicional zero e cota como estado do episódio** (revisão de 2026-12-07; ver [ADR 0012](adr/0012-acesso-aos-modelos.md)): créditos de uso desativados nas contas, recusa de iniciar se houver chaves de API no ambiente, utilização de cota registrada e pausa explícita quando a cota acabar. O escopo detalhado está na [revisão da PoC-1a](estudos/poc-1a-revisao-assinaturas.md#9-plano-revisado-da-poc-1b-custo-adicional-zero).
 
 ### Avaliação editorial (critérios definidos antes de rodar)
 

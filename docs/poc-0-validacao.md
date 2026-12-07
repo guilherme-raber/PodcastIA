@@ -61,7 +61,7 @@ Problemas encontrados e corrigidos durante esse teste:
 | 7 | Cronômetro com erro ≤ 1 s em 10 min | **Parcial** | Validado com relógio simulado. A extrapolação no navegador não foi medida durante 10 min reais |
 | 8 | Interrupção corta a fala em até ~200 ms; o contexto registra o corte | **Parcial** | O estado muda na mesma operação (testes) e a interface já refletia o corte na leitura feita 400 ms depois. A latência visual de 200 ms **não foi medida** |
 | 9 | Pergunta ao apresentador aguarda a resposta | **Validado** | Testes (10 min simulados) + interface (10 s) |
-| 10 | `/stage` sem controles, 1920×1080 exatos, funcionando no OBS | **Parcial** | Sem controles e 1920×1080 validados no Chromium. **OBS não testado** (ver limitações) |
+| 10 | `/stage` sem controles, 1920×1080 exatos, funcionando no OBS | **Parcial** | Sem controles e 1920×1080 validados no Chromium. **OBS não testado** (ver limitações). Desde a [ADR 0010](adr/0010-obs-opcional.md), o OBS é opcional e esta verificação não bloqueia nenhuma etapa |
 | 11 | Telas sincronizadas; recarregar recupera o estado | **Validado** | Testes de reconexão + interface |
 | 12 | `src/core` não importa DOM nem Node | **Validado** | `npm run typecheck` com as duas configurações |
 | 13 | Testes passando e ADRs registradas | **Validado** | 47/47; ADRs 0001–0005 |
@@ -76,4 +76,5 @@ Problemas encontrados e corrigidos durante esse teste:
 - **Fala do apresentador sem texto:** sem STT, ela entra no contexto como um marcador.
 - **Conteúdo simulado genérico:** as frases servem só para exercitar a dinâmica e não refletem a qualidade de uma conversa real.
 - **Vários controles abertos ao mesmo tempo** são aceitos, mas não coordenados (por exemplo, dois "segure para falar").
-- **Fontes**: Sitka e Segoe UI Variable existem no Windows 11; em outros sistemas há fontes alternativas.
+- **Fontes**: Sitka e Segoe UI Variable existem no Windows 11; em outros sistemas há fontes alternativas. Para renders reproduzíveis, a direção é usar fontes de licença aberta dentro do projeto (a definir na PoC-1a e na PoC-3).
+- **Nomes fixos no código:** os participantes "Claude" e "GPT" estão em `DEFAULT_ROSTER`. Será substituído pela identidade configurável na PoC-1b ([ADR 0009](adr/0009-identidade-de-participantes.md)).

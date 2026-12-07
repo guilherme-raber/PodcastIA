@@ -1,8 +1,10 @@
 # PodcastIA
 
-Plataforma local para um podcast interativo entre três participantes: um apresentador humano, Claude (Anthropic) e um modelo da OpenAI.
+Estúdio local e autossuficiente para produzir podcasts com IA. Ele conduz uma conversa ao vivo entre um apresentador humano e modelos de IA de fornecedores configuráveis, grava cada participante e transforma a gravação em episódios, cortes, Shorts, legendas e metadados, sem repetir a conversa. O OBS Studio é uma integração opcional. Veja a [visão do produto](docs/visao.md) e o [roadmap](docs/roadmap.md).
 
-> **Estado atual: PoC-0.** Valida a experiência visual e a dinâmica da conversa com participantes **simulados**. Não há integração com APIs, TTS, STT, banco de dados ou nuvem.
+> **Estado atual: PoC-0.** Valida a experiência visual e a dinâmica da conversa com participantes **simulados**. Não há integração com APIs, TTS, STT, gravação, banco de dados ou nuvem. A próxima etapa é a PoC-1a, um estudo de viabilidade das conversas reais.
+
+> **Repositório público.** Nunca versione credenciais, `config/studio.json` nem gravações. Veja a [ADR 0011](docs/adr/0011-higiene-do-repositorio-publico.md).
 
 ## Requisitos
 
@@ -25,7 +27,7 @@ npm run dev
 Abra no navegador:
 
 - **Controle** (painel do apresentador): <http://127.0.0.1:5180/control/>
-- **Palco** (tela para o OBS): <http://127.0.0.1:5180/stage/>
+- **Palco** (monitor da conversa; opcionalmente, fonte para o OBS): <http://127.0.0.1:5180/stage/>
 
 Para rodar o build de produção (o mesmo código, sem o Vite em memória):
 
@@ -67,7 +69,9 @@ Em desenvolvimento, o Node 24 executa TypeScript diretamente (*type stripping*).
 
 O painel de transcrição mostra, para cada fala, o que foi **apresentado**, o que foi **gerado e ainda não apresentado** e o que foi **gerado e descartado** por uma interrupção.
 
-### Configuração no OBS Studio
+### Integração opcional com o OBS Studio
+
+O OBS não é necessário para usar o PodcastIA. A gravação e o render nativos estão no [roadmap](docs/roadmap.md). Se quiser usar o palco numa transmissão ao vivo:
 
 1. Fontes → **+** → **Navegador** (Browser Source).
 2. URL: `http://127.0.0.1:5180/stage/`; largura **1920**, altura **1080**.
@@ -78,6 +82,8 @@ O controle fica numa janela comum do navegador, fora da captura. O palco nunca e
 
 > A integração com o OBS **ainda não foi verificada na prática**. Veja [docs/poc-0-validacao.md](docs/poc-0-validacao.md).
 
+> **Limitação conhecida da PoC-0:** os nomes dos participantes ("Claude", "GPT") ainda estão fixos no código. Eles serão substituídos por identidade configurável (nome de exibição do modelo e fornecedor) no início da PoC-1b. Veja a [ADR 0009](docs/adr/0009-identidade-de-participantes.md).
+
 ## Estrutura
 
 ```
@@ -86,11 +92,13 @@ src/
   server/        HTTP + WebSocket local (Node)
   web/           telas /stage e /control (navegador)
 test/            testes do core e do servidor
-docs/            arquitetura, ADRs e relatório de validação
+docs/            visão, roadmap, arquitetura, ADRs e relatório de validação
 ```
 
 ## Documentação
 
+- [Visão do produto](docs/visao.md)
+- [Roadmap](docs/roadmap.md)
 - [Arquitetura](docs/arquitetura.md)
-- Decisões (ADRs): [docs/adr/](docs/adr/)
+- Decisões (ADRs): [docs/adr/](docs/adr/README.md)
 - [Validação da PoC-0](docs/poc-0-validacao.md)

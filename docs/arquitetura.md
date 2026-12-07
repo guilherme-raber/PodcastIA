@@ -75,3 +75,34 @@ A validação é estrita: há limite de tamanho, JSON obrigatório, campos desco
 ## Tempo e testes
 
 Todo código de tempo do core usa um `Clock` injetado. Os testes usam `ManualClock`, que avança o tempo de forma determinística e drena as microtarefas entre os temporizadores. Isso permite simular, por exemplo, 10 minutos de episódio em milissegundos.
+
+## Evolução planejada
+
+Esta seção descreve o **estado atual (PoC-0)**. A [visão do produto](visao.md) acrescenta gravação, edição e render nativos, e com eles quatro responsabilidades separadas ([ADR 0007](adr/0007-separacao-geracao-reproducao-gravacao-pos.md)):
+
+```
+ AO VIVO                                      CAPTURA                PÓS-PRODUÇÃO (offline)
+┌───────────┐   ┌──────────────┐  eventos   ┌──────────────┐ pacote ┌──────────────────────┐
+│ Geração   │──►│ Orquestrador │──────────► │ Gravação     │──────► │ análise, edição,     │
+│ Mind, TTS │   │ (reducer)    │            │ events.jsonl │        │ render 16:9 e 9:16,  │
+└───────────┘   └──────┬───────┘            │ áudio        │        │ legendas, exportação │
+                       │ posições           └──────▲───────┘        └──────────────────────┘
+                ┌──────▼──────────────┐            │ áudio            só lê o pacote
+                │ Reprodução (engine) │────────────┘
+                │ vozes + microfone   │
+                └─────────────────────┘
+```
+
+Mudanças previstas sobre o código atual:
+
+| Hoje | Previsto | Referência |
+| --- | --- | --- |
+| Estado só em memória | Registro de eventos *append-only* no pacote do episódio | [ADR 0006](adr/0006-pacote-do-episodio.md) |
+| Eventos sem timestamp gravado | Eventos com timestamp no relógio de mídia | [ADR 0008](adr/0008-relogio-de-midia.md) |
+| IDs de fala `e1-u3`, com o contador zerado a cada reinício | ID global por episódio | ADR 0006 |
+| Roster fixo no código (`DEFAULT_ROSTER`) | Identidade configurável e cópia dela no manifesto | [ADR 0009](adr/0009-identidade-de-participantes.md) |
+| Agentes montados diretamente | Registro de adaptadores; evento `meta` com modelo efetivo | [ADR 0004 (emenda)](adr/0004-contratos-mind-voice-levelsource.md) |
+| Palco com animação dependente do quadro anterior e de aleatoriedade | Cena determinística `cenaEm(linhaDoTempo, t)`, a mesma ao vivo e no render | Roadmap, PoC-3 |
+| Palco como saída final (OBS) | Palco como monitor; OBS opcional | [ADR 0010](adr/0010-obs-opcional.md) |
+
+O reducer, o orquestrador, o protocolo validado, a segurança local e os testes da PoC-0 continuam válidos e são a base dessas etapas.

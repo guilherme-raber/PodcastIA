@@ -25,7 +25,8 @@ export function conversationView(state: SessionState): ConversationTurn[] {
       speakerId: u.speakerId,
       addressee: u.addressee,
       text: u.presentedText,
-      interrupted: u.status === "interrupted",
+      // Uma fala que falhou no meio também foi cortada para quem ouviu.
+      interrupted: u.status === "interrupted" || u.status === "failed",
     });
   }
   return turns;

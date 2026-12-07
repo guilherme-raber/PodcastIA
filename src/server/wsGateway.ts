@@ -1,19 +1,34 @@
 import type { IncomingMessage, Server } from "node:http";
 import type { Duplex } from "node:stream";
 import { WebSocketServer, type RawData, type WebSocket } from "ws";
-import type { Orchestrator } from "../core/orchestrator/orchestrator.ts";
 import {
   MAX_CLIENT_MESSAGE_BYTES,
   parseClientMessage,
   PROTOCOL_VERSION,
   WS_PATH,
   type ClientRole,
+  type Command,
   type ServerMessage,
 } from "../core/protocol.ts";
 import type { SessionSnapshot } from "../core/session/snapshot.ts";
+import type { StudioState } from "../core/studio/state.ts";
 import { isAllowedHostHeader, isAllowedOrigin } from "./security.ts";
+import type { HandlerResult } from "./studio/studioService.ts";
+
+export interface SnapshotSource {
+  snapshot(): SessionSnapshot;
+  subscribe(listener: (snapshot: SessionSnapshot) => void): () => void;
+}
+
+export interface StudioSource {
+  state(): StudioState;
+  subscribe(listener: (state: StudioState) => void): () => void;
+}
 
 export interface GatewayOptions {
+  readonly sessions: SnapshotSource;
+  readonly studio: StudioSource | null;
+  readonly handle: (command: Command) => Promise<HandlerResult>;
   readonly port: () => number;
   readonly log: (message: string) => void;
   /** Deixa outros handlers de upgrade (HMR do Vite) tratarem conexões que não são nossas. */
@@ -31,12 +46,12 @@ interface Client {
 const MAX_BUFFERED_BYTES = 4 * 1024 * 1024;
 
 /**
- * Ponte WebSocket entre telas e orquestrador.
- * - Ao conectar, o cliente recebe o snapshot completo (é assim que a reconexão recupera o estado).
- * - Cada mudança de estado é transmitida a todos os clientes.
- * - Só clientes "control" podem enviar comandos; "stage" é somente leitura.
+ * Ponte WebSocket entre telas e servidor.
+ * - Ao conectar, o cliente recebe o snapshot completo (e o /control, o estado do estúdio).
+ * - Só clientes "control" enviam comandos; "stage" é somente leitura.
+ * - O estado do estúdio (contas, modelos) nunca vai para o "stage" e nunca contém tokens.
  */
-export function attachGateway(server: Server, orchestrator: Orchestrator, options: GatewayOptions) {
+export function attachGateway(server: Server, options: GatewayOptions) {
   const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_CLIENT_MESSAGE_BYTES * 2 });
   const clients = new Set<Client>();
 
@@ -52,12 +67,18 @@ export function attachGateway(server: Server, orchestrator: Orchestrator, option
 
   const snapshotMessage = (snapshot: SessionSnapshot) =>
     JSON.stringify({ kind: "snapshot", protocol: PROTOCOL_VERSION, snapshot } satisfies ServerMessage);
+  const studioMessage = (studio: StudioState) => JSON.stringify({ kind: "studio", studio } satisfies ServerMessage);
 
-  const unsubscribe = orchestrator.subscribe((snapshot) => {
+  const unsubscribeSessions = options.sessions.subscribe((snapshot) => {
     if (clients.size === 0) return;
     const payload = snapshotMessage(snapshot);
     for (const client of clients) send(client, payload);
   });
+  const unsubscribeStudio =
+    options.studio?.subscribe((studio) => {
+      const payload = studioMessage(studio);
+      for (const client of clients) if (client.role === "control") send(client, payload);
+    }) ?? (() => {});
 
   const reject = (socket: Duplex, status: number, reason: string) => {
     socket.end(`HTTP/1.1 ${status} ${reason}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
@@ -88,7 +109,8 @@ export function attachGateway(server: Server, orchestrator: Orchestrator, option
     const client: Client = { socket, role, alive: true };
     clients.add(client);
     options.log(`tela ${role} conectada (${clients.size} conexões)`);
-    send(client, snapshotMessage(orchestrator.snapshot()));
+    send(client, snapshotMessage(options.sessions.snapshot()));
+    if (role === "control" && options.studio) send(client, studioMessage(options.studio.state()));
 
     socket.on("pong", () => {
       client.alive = true;
@@ -108,9 +130,16 @@ export function attachGateway(server: Server, orchestrator: Orchestrator, option
         send(client, { kind: "error", requestId, code: "forbidden", message: "A tela stage é somente leitura." });
         return;
       }
-      const result = orchestrator.execute(command);
-      if (result.ok) send(client, { kind: "ack", requestId });
-      else send(client, { kind: "error", requestId, code: result.code, message: result.message });
+      options
+        .handle(command)
+        .then((result) => {
+          if (result.ok) send(client, { kind: "ack", requestId, ...(result.result ? { result: result.result } : {}) });
+          else send(client, { kind: "error", requestId, code: result.code, message: result.message });
+        })
+        .catch((error: unknown) => {
+          options.log(`erro ao executar ${command.type}: ${(error as Error).message}`);
+          send(client, { kind: "error", requestId, code: "internal", message: "Erro interno ao executar o comando." });
+        });
     });
     socket.on("close", () => {
       clients.delete(client);
@@ -119,7 +148,7 @@ export function attachGateway(server: Server, orchestrator: Orchestrator, option
     socket.on("error", (error) => options.log(`erro no WebSocket (${role}): ${error.message}`));
   };
 
-  // Heartbeat: detecta conexões mortas (ex.: OBS fechado sem encerrar a conexão).
+  // Heartbeat: detecta conexões mortas (ex.: aba fechada sem encerrar a conexão).
   const heartbeat = setInterval(() => {
     for (const client of clients) {
       if (!client.alive) {
@@ -140,7 +169,8 @@ export function attachGateway(server: Server, orchestrator: Orchestrator, option
     },
     close(): void {
       clearInterval(heartbeat);
-      unsubscribe();
+      unsubscribeSessions();
+      unsubscribeStudio();
       server.off("upgrade", onUpgrade);
       for (const client of clients) client.socket.close(1001, "Servidor encerrando");
       wss.close();

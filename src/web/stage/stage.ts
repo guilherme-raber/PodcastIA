@@ -20,6 +20,7 @@ const stage = $<HTMLElement>("stage");
 const timerEl = $<HTMLTimeElement>("timer");
 const phaseLabel = $<HTMLElement>("phase-label");
 const topicEl = $<HTMLElement>("topic");
+const wordmark = $<HTMLElement>("wordmark");
 const participantsEl = $<HTMLElement>("participants");
 const caption = $<HTMLElement>("caption");
 const captionWho = $<HTMLElement>("caption-who");
@@ -65,7 +66,15 @@ function buildParticipants(roster: readonly ParticipantProfile[]): void {
     root.style.setProperty("--accent", profile.accent);
     root.dataset.participant = profile.id;
     root.querySelector(".name")!.textContent = profile.name;
-    root.querySelector(".model")!.textContent = `${profile.provider} · ${profile.model}`;
+    const model = root.querySelector<HTMLElement>(".model")!;
+    model.textContent = profile.provider;
+    if (profile.simulated) {
+      // Marcador obrigatório: um participante simulado nunca se passa por um modelo real (ADR 0009).
+      const marker = document.createElement("span");
+      marker.className = "sim-marker";
+      marker.textContent = "simulação";
+      model.append(marker);
+    }
     const canvas = root.querySelector<HTMLCanvasElement>("canvas")!;
     participantsEl.append(fragment);
 
@@ -81,13 +90,14 @@ function buildParticipants(roster: readonly ParticipantProfile[]): void {
 // ---------- renderização a partir do snapshot ----------
 
 function render(snapshot: SessionSnapshot): void {
-  const key = snapshot.roster.map((p) => `${p.id}:${p.name}:${p.model}`).join("|");
+  const key = snapshot.roster.map((p) => `${p.id}:${p.name}:${p.provider}:${p.simulated}:${p.accent}`).join("|");
   if (key !== rosterKey) {
     rosterKey = key;
     buildParticipants(snapshot.roster);
   }
 
   stage.dataset.phase = snapshot.phase;
+  if (wordmark.textContent !== snapshot.showName) wordmark.textContent = snapshot.showName;
   phaseLabel.textContent = PHASE_LABEL[snapshot.phase];
 
   if (topicEl.textContent !== snapshot.topic) {

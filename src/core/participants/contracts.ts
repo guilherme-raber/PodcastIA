@@ -16,12 +16,36 @@ export type MindEvent =
   /** Para quem a fala se dirige. Pode chegar a qualquer momento da geração. */
   | { readonly type: "addressee"; readonly addressee: Addressee }
   /** Um trecho de fala (ex.: uma frase) pronto para ser apresentado. */
-  | { readonly type: "segment"; readonly text: string };
+  | { readonly type: "segment"; readonly text: string }
+  /**
+   * Metadados do modelo. `effectiveModelId` só é preenchido com o que o fornecedor INFORMOU;
+   * se não informar, fica null — nunca uma cópia do ID solicitado (ADR 0004, emenda).
+   */
+  | { readonly type: "meta"; readonly effectiveModelId: string | null };
+
+/** Categoria de falha de um participante real. Toda falha pausa o episódio (ADR 0012). */
+export type ParticipantErrorKind = "quota" | "auth" | "unavailable" | "protocol" | "config";
+
+/** Erro tipado lançado por uma Mind. Nunca leva a troca de modelo ou de fornecedor. */
+export class ParticipantError extends Error {
+  readonly kind: ParticipantErrorKind;
+  /** Instante (epoch ms) em que a cota volta, se o fornecedor informou. */
+  readonly resetsAt: number | null;
+
+  constructor(kind: ParticipantErrorKind, message: string, resetsAt: number | null = null) {
+    super(message);
+    this.name = "ParticipantError";
+    this.kind = kind;
+    this.resetsAt = resetsAt;
+  }
+}
 
 export interface MindRequest {
   readonly self: ParticipantProfile;
   readonly roster: readonly ParticipantProfile[];
   readonly topic: string;
+  /** Nome do programa (configurável). */
+  readonly showName: string;
   /** Contexto compartilhado: somente o que foi efetivamente apresentado. */
   readonly conversation: readonly ConversationTurn[];
   /** Preferências do apresentador para esta fala (ex.: dirigir uma pergunta a ele). */

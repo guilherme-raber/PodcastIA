@@ -1,6 +1,6 @@
 import type { Clock } from "../clock.ts";
 import { between, type Random, type Range } from "../random.ts";
-import type { AiAgent, SpeechHandle } from "../participants/contracts.ts";
+import { ParticipantError, type AiAgent, type SpeechHandle } from "../participants/contracts.ts";
 import { validateRoster, type ParticipantProfile } from "../participants/roster.ts";
 import { conversationView } from "../session/conversation.ts";
 import type { RuntimeEvent, SessionCommand } from "../session/events.ts";
@@ -27,6 +27,12 @@ export interface OrchestratorOptions {
   readonly random: Random;
   /** Pausa natural entre o fim de uma fala e o início da próxima. */
   readonly turnGapMs?: Range;
+  /** Contexto extra repassado às Minds (ex.: nome do programa). */
+  readonly showName?: () => string;
+  /** Observa cada evento aplicado com sucesso (registro da sessão). */
+  readonly onEvent?: (event: SessionCommand | RuntimeEvent, state: SessionState) => void;
+  /** Detalhes técnicos de falhas inesperadas: vão só para o log do servidor, nunca para as telas. */
+  readonly onInternalError?: (participantId: string, error: unknown) => void;
 }
 
 /** Estado de execução de uma fala de IA em andamento (fora do estado serializável). */
@@ -52,11 +58,14 @@ interface TurnRuntime {
  *   para que correspondam ao estado — em vez de espalhar efeitos pelas transições.
  */
 export class Orchestrator {
-  readonly roster: readonly ParticipantProfile[];
-  readonly #agents: Readonly<Record<string, AiAgent>>;
+  #roster: readonly ParticipantProfile[];
+  #agents: Readonly<Record<string, AiAgent>>;
   readonly #clock: Clock;
   readonly #random: Random;
   readonly #turnGapMs: Range;
+  readonly #showName: () => string;
+  readonly #onEvent: OrchestratorOptions["onEvent"];
+  readonly #onInternalError: OrchestratorOptions["onInternalError"];
   readonly #listeners = new Set<(snapshot: SessionSnapshot) => void>();
 
   #state: SessionState = initialSessionState();
@@ -69,24 +78,51 @@ export class Orchestrator {
   #disposed = false;
 
   constructor(options: OrchestratorOptions) {
-    validateRoster(options.roster);
-    for (const p of options.roster) {
-      if (p.role === "ai" && !options.agents[p.id]) throw new Error(`Sem agente para a IA ${p.id}`);
-    }
-    this.roster = options.roster;
+    Orchestrator.#check(options.roster, options.agents);
+    this.#roster = options.roster;
     this.#agents = options.agents;
     this.#clock = options.clock;
     this.#random = options.random;
     this.#turnGapMs = options.turnGapMs ?? [350, 900];
+    this.#showName = options.showName ?? (() => "");
+    this.#onEvent = options.onEvent;
+    this.#onInternalError = options.onInternalError;
+  }
+
+  static #check(roster: readonly ParticipantProfile[], agents: Readonly<Record<string, AiAgent>>): void {
+    validateRoster(roster);
+    for (const p of roster) {
+      if (p.role === "ai" && !agents[p.id]) throw new Error(`Sem agente para a IA ${p.id}`);
+    }
+  }
+
+  get roster(): readonly ParticipantProfile[] {
+    return this.#roster;
   }
 
   get state(): SessionState {
     return this.#state;
   }
 
+  /**
+   * Troca participantes e agentes. Só é permitido antes de iniciar um episódio,
+   * para que a identidade de um episódio nunca mude no meio dele.
+   */
+  reconfigure(roster: readonly ParticipantProfile[], agents: Readonly<Record<string, AiAgent>>): CommandResult {
+    if (this.#state.phase !== "idle") {
+      return { ok: false, code: "invalid_transition", message: "Os participantes só podem mudar antes de iniciar o episódio." };
+    }
+    Orchestrator.#check(roster, agents);
+    this.#roster = roster;
+    this.#agents = agents;
+    this.#emit();
+    return { ok: true };
+  }
+
   snapshot(): SessionSnapshot {
     return buildSnapshot(this.#state, this.roster, this.#clock.now(), {
       hostQuestionQueued: this.#hostQuestionQueued,
+      showName: this.#showName(),
     });
   }
 
@@ -127,6 +163,7 @@ export class Orchestrator {
     const result = reduce(this.#state, event, { roster: this.roster, now: this.#clock.now() });
     if (!result.ok) return result;
     this.#state = result.state;
+    this.#onEvent?.(event, this.#state);
     this.#reconcile();
     this.#emit();
     return { ok: true };
@@ -228,40 +265,68 @@ export class Orchestrator {
     this.#nextHints = {};
     // O contexto exclui a fala atual (ainda vazia) e tudo que não foi apresentado.
     const conversation = conversationView(this.#state).filter((t) => t.utteranceId !== utteranceId);
-    void this.#runGeneration(turn, {
+    void this.#runGeneration(turn, speakerId, {
       self,
       roster: this.roster,
       topic: this.#state.topic,
+      showName: this.#showName(),
       conversation,
       hints,
       signal: turn.abort.signal,
     });
   }
 
-  async #runGeneration(turn: TurnRuntime, request: Parameters<AiAgent["mind"]["generate"]>[0]): Promise<void> {
+  async #runGeneration(
+    turn: TurnRuntime,
+    speakerId: string,
+    request: Parameters<AiAgent["mind"]["generate"]>[0],
+  ): Promise<void> {
     const { utteranceId } = turn;
+    let segments = 0;
     try {
       for await (const event of turn.agent.mind.generate(request)) {
         if (turn.finished) return;
         if (event.type === "addressee") {
           this.#dispatch({ type: "utterance.addressee", utteranceId, addressee: event.addressee });
+        } else if (event.type === "meta") {
+          this.#dispatch({ type: "utterance.meta", utteranceId, effectiveModelId: event.effectiveModelId });
         } else {
           const text = event.text.replace(/\s+/g, " ").trim();
           if (text.length === 0) continue;
+          segments++;
           turn.pending.push(text);
           this.#dispatch({ type: "utterance.segment", utteranceId, text });
           this.#pump(turn);
         }
       }
       if (turn.finished) return;
+      if (segments === 0) throw new ParticipantError("protocol", "O participante não produziu nenhuma fala.");
       turn.generationDone = true;
       this.#dispatch({ type: "utterance.generationComplete", utteranceId });
       this.#pump(turn);
     } catch (error) {
       if (turn.finished || turn.abort.signal.aborted) return;
-      this.#finishTurn(turn);
-      this.#dispatch({ type: "utterance.failed", utteranceId, reason: String(error) });
+      this.#failTurn(turn, speakerId, error);
     }
+  }
+
+  /**
+   * Falha de um participante: a fala termina como "failed" e o episódio PAUSA com o motivo.
+   * Não há troca de modelo nem de fornecedor; a retomada é sempre manual (ADR 0012).
+   */
+  #failTurn(turn: TurnRuntime, speakerId: string, error: unknown): void {
+    this.#teardownTurn();
+    const known = error instanceof ParticipantError;
+    const kind = known ? error.kind : "unavailable";
+    // Só mensagens de ParticipantError (escritas para o usuário) chegam às telas e ao registro.
+    // Erros inesperados podem conter caminhos locais ou saídas de processos: ficam no log.
+    if (!known) this.#onInternalError?.(speakerId, error);
+    const message = known ? error.message : "Falha inesperada do participante. Detalhes no log do servidor.";
+    this.#dispatch({ type: "utterance.failed", utteranceId: turn.utteranceId, reason: message });
+    this.#dispatch({
+      type: "session.autoPause",
+      notice: { kind, participantId: speakerId, message, resetsAt: known ? error.resetsAt : null },
+    });
   }
 
   /** Apresenta o próximo trecho pendente, ou conclui a fala quando tudo foi apresentado. */

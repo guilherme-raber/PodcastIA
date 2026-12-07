@@ -1,20 +1,24 @@
-import type { Command } from "./orchestrator/orchestrator.ts";
+import type { Command as SessionLevelCommand } from "./orchestrator/orchestrator.ts";
+import { HOST_TEXT_MAX_LENGTH } from "./session/events.ts";
 import type { SessionSnapshot } from "./session/snapshot.ts";
+import type { StudioCommand, StudioState } from "./studio/state.ts";
 
 /**
  * Protocolo WebSocket entre servidor e telas.
  *
  * Cliente → servidor: { kind: "command", requestId, command }
- * Servidor → cliente: snapshot (ao conectar e a cada mudança), ack, error.
+ * Servidor → cliente: snapshot (todas as telas), studio (só /control), ack, error.
  */
 
-export const PROTOCOL_VERSION = 1;
+export const PROTOCOL_VERSION = 2;
 export const WS_PATH = "/ws";
-export const MAX_CLIENT_MESSAGE_BYTES = 4096;
+export const MAX_CLIENT_MESSAGE_BYTES = 16 * 1024;
 /** Limite do texto bruto do tema na mensagem (o limite do tema normalizado está no reducer). */
 export const MAX_RAW_TOPIC_LENGTH = 500;
 
 export type ClientRole = "stage" | "control";
+
+export type Command = SessionLevelCommand | StudioCommand;
 
 export interface CommandMessage {
   readonly kind: "command";
@@ -26,7 +30,8 @@ export type ClientMessage = CommandMessage;
 
 export type ServerMessage =
   | { readonly kind: "snapshot"; readonly protocol: typeof PROTOCOL_VERSION; readonly snapshot: SessionSnapshot }
-  | { readonly kind: "ack"; readonly requestId: string }
+  | { readonly kind: "studio"; readonly studio: StudioState }
+  | { readonly kind: "ack"; readonly requestId: string; readonly result?: Readonly<Record<string, string>> }
   | {
       readonly kind: "error";
       readonly requestId: string | null;
@@ -49,8 +54,17 @@ const COMMAND_FIELDS: Readonly<Record<Command["type"], readonly string[]>> = {
   "session.end": [],
   "session.reset": [],
   "host.interrupt": [],
-  "host.finish": [],
+  "host.finish": ["text"],
   "simulation.queueHostQuestion": [],
+  "config.update": ["config"],
+  "auth.chatgpt.begin": [],
+  "auth.chatgpt.disconnect": [],
+  "auth.claude.login": [],
+  "auth.claude.logout": [],
+  "auth.refresh": [],
+  "models.refresh": [],
+  "safety.confirmCredits": [],
+  "safety.clearCredits": [],
 };
 
 const REQUEST_ID = /^[A-Za-z0-9_-]{1,64}$/;
@@ -61,6 +75,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function isCommandType(value: unknown): value is Command["type"] {
   return typeof value === "string" && Object.hasOwn(COMMAND_FIELDS, value);
+}
+
+export function isStudioCommand(command: Command): command is StudioCommand {
+  return /^(config|auth|models|safety)\./.test(command.type);
 }
 
 /** Valida uma mensagem bruta do cliente. Nunca lança. */
@@ -101,14 +119,25 @@ export function parseClientMessage(raw: string): ParseResult {
       return bad("invalid_message", `Campo inesperado em ${command.type}: ${key}`, requestId);
     }
   }
+  const message = (c: Command): ParseResult => ({ ok: true, message: { kind: "command", requestId, command: c } });
 
-  if (command.type === "session.configure") {
-    if (typeof command.topic !== "string") return bad("invalid_message", "topic deve ser texto.", requestId);
-    if (command.topic.length > MAX_RAW_TOPIC_LENGTH) return bad("invalid_message", "topic longo demais.", requestId);
-    return { ok: true, message: { kind: "command", requestId, command: { type: command.type, topic: command.topic } } };
+  switch (command.type) {
+    case "session.configure":
+      if (typeof command.topic !== "string") return bad("invalid_message", "topic deve ser texto.", requestId);
+      if (command.topic.length > MAX_RAW_TOPIC_LENGTH) return bad("invalid_message", "topic longo demais.", requestId);
+      return message({ type: command.type, topic: command.topic });
+    case "host.finish":
+      if (command.text === undefined) return message({ type: command.type });
+      if (typeof command.text !== "string") return bad("invalid_message", "text deve ser texto.", requestId);
+      if (command.text.length > HOST_TEXT_MAX_LENGTH) return bad("invalid_message", "Fala longa demais.", requestId);
+      return message({ type: command.type, text: command.text });
+    case "config.update":
+      // A estrutura é validada por completo em parseEditableConfig (studio/config.ts).
+      if (!isRecord(command.config)) return bad("invalid_message", "config deve ser um objeto.", requestId);
+      return message({ type: command.type, config: command.config });
+    default:
+      return message({ type: command.type } as Command);
   }
-
-  return { ok: true, message: { kind: "command", requestId, command: { type: command.type } as Command } };
 }
 
 function byteLength(text: string): number {

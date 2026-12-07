@@ -1,49 +1,28 @@
 export type ParticipantRole = "host" | "ai";
 
-/** Identidade de um participante, exibida nas telas. */
+/** Como uma IA é executada. O apresentador usa "host". */
+export type ProviderKind = "host" | "simulated" | "claude-code" | "chatgpt-plan";
+
+/**
+ * Identidade de um participante, exibida nas telas (ADR 0009).
+ * Nenhum nome de modelo é fixado no código: tudo vem da configuração do estúdio.
+ */
 export interface ParticipantProfile {
+  /** Lugar neutro e estável: "host", "ai-1", "ai-2". */
   readonly id: string;
   readonly role: ParticipantRole;
-  /** Nome exibido (ex.: "Claude"). */
+  /** Nome de exibição (elemento principal no palco). */
   readonly name: string;
-  /** Organização ou origem (ex.: "Anthropic"). */
+  /** Fornecedor ou subtítulo (elemento secundário no palco). */
   readonly provider: string;
-  /**
-   * Modelo efetivamente em uso. Deve vir da configuração/integração real,
-   * nunca fixado na interface. Na PoC-0 todos são simulados.
-   */
-  readonly model: string;
+  readonly providerKind: ProviderKind;
+  /** ID técnico solicitado. Exibido só no /control e nos metadados, nunca no palco. */
+  readonly modelId: string | null;
+  /** Participantes simulados exibem um marcador obrigatório (imposto pelo código). */
+  readonly simulated: boolean;
   /** Cor de destaque (CSS). */
   readonly accent: string;
 }
-
-/** Ordem do array = ordem de exibição da esquerda para a direita. */
-export const DEFAULT_ROSTER: readonly ParticipantProfile[] = [
-  {
-    id: "claude",
-    role: "ai",
-    name: "Claude",
-    provider: "Anthropic",
-    model: "Simulação local",
-    accent: "#E3A27A",
-  },
-  {
-    id: "host",
-    role: "host",
-    name: "Apresentador",
-    provider: "Estúdio",
-    model: "Microfone · simulado",
-    accent: "#EDE6DA",
-  },
-  {
-    id: "gpt",
-    role: "ai",
-    name: "GPT",
-    provider: "OpenAI",
-    model: "Simulação local",
-    accent: "#7CCBB5",
-  },
-];
 
 export function validateRoster(roster: readonly ParticipantProfile[]): void {
   const ids = new Set(roster.map((p) => p.id));
@@ -52,6 +31,10 @@ export function validateRoster(roster: readonly ParticipantProfile[]): void {
     throw new Error("Roster deve ter exatamente um apresentador");
   }
   if (!roster.some((p) => p.role === "ai")) throw new Error("Roster deve ter ao menos uma IA");
+  for (const p of roster) {
+    if (p.role === "ai" && p.providerKind === "host") throw new Error(`IA ${p.id} com providerKind inválido`);
+    if (p.providerKind === "simulated" && !p.simulated) throw new Error(`IA simulada ${p.id} sem marcador`);
+  }
 }
 
 export function hostOf(roster: readonly ParticipantProfile[]): ParticipantProfile {

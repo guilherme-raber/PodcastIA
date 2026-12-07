@@ -2,9 +2,9 @@
 
 Estúdio local e autossuficiente para produzir podcasts com IA. Ele conduz uma conversa ao vivo entre um apresentador humano e modelos de IA de fornecedores configuráveis, grava cada participante e transforma a gravação em episódios, cortes, Shorts, legendas e metadados, sem repetir a conversa. O OBS Studio é uma integração opcional. Veja a [visão do produto](docs/visao.md) e o [roadmap](docs/roadmap.md).
 
-> **Estado atual: PoC-0.** Valida a experiência visual e a dinâmica da conversa com participantes **simulados**. Não há integração com APIs, TTS, STT, gravação, banco de dados ou nuvem. A próxima etapa é a PoC-1a, um estudo de viabilidade das conversas reais.
+> **Estado atual: PoC-1b (incremento 1, revisado).** Conversa em texto com participantes reais pelas **suas assinaturas existentes**: Claude Pro pelo Claude Code CLI oficial e ChatGPT Plus pelo Sign in with ChatGPT. **Nenhuma chave de API e custo adicional zero.** Ainda sem voz, gravação de áudio e vídeo. Veja o [estado da PoC-1b](docs/poc-1b-status.md).
 
-> **Repositório público.** Nunca versione credenciais, `config/studio.json` nem gravações. Veja a [ADR 0011](docs/adr/0011-higiene-do-repositorio-publico.md).
+> **Repositório público.** Configuração, credenciais e registros ficam na pasta de dados do usuário (`%LOCALAPPDATA%PodcastIA`), nunca no projeto. Veja a [ADR 0011](docs/adr/0011-higiene-do-repositorio-publico.md).
 
 ## Requisitos
 
@@ -45,6 +45,18 @@ O servidor escuta **somente em 127.0.0.1**. Para trocar a porta:
 $env:PODCASTIA_PORT = "5181"; npm run dev
 ```
 
+## Usando suas assinaturas (sem chave de API)
+
+O passo a passo completo, com as fontes oficiais, está no [guia de conexão das contas](docs/guia-contas.md).
+
+1. **Claude Pro:** instale o Claude Code pelo procedimento oficial ([documentação](https://code.claude.com/docs)). No `/control`, em *Contas*, clique em **Conectar conta Claude** (ou rode `claude auth login` num terminal). O PodcastIA só aceita o login pela **conta Claude** (assinatura), nunca por chave de API.
+2. **ChatGPT Plus:** no `/control`, clique em **Continue with ChatGPT** e autorize o uso do plano na página oficial da OpenAI.
+3. **Créditos adicionais desligados:** confira nas duas contas (Claude: *Settings › Usage › Usage credits*; ChatGPT: *Settings › Usage › App limits* e recarga automática) e confirme no `/control`.
+4. Em **Participantes**, escolha o fornecedor e o modelo de cada IA, defina os nomes de exibição e salve. Nenhum arquivo JSON precisa ser editado.
+5. Defina o tema e clique em **Iniciar**. Se a cota de alguma conta acabar, o episódio **pausa sozinho** e mostra o motivo; retome manualmente depois.
+
+> Não defina `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` ou variáveis parecidas: o PodcastIA bloqueia episódios reais quando elas existem, para garantir custo adicional zero.
+
 ## Scripts
 
 | Script | O que faz |
@@ -58,11 +70,11 @@ $env:PODCASTIA_PORT = "5181"; npm run dev
 
 Em desenvolvimento, o Node 24 executa TypeScript diretamente (*type stripping*). Isso **não** substitui a verificação de tipos: rode `npm run check` antes de cada commit.
 
-## Usando a PoC-0
+## Usando o estúdio
 
 1. No **Controle**, digite o tema e clique em **Definir**, depois em **Iniciar**.
-2. As duas IAs simuladas conversam sozinhas. Às vezes uma delas pergunta algo ao apresentador; nesse caso, a conversa espera a sua resposta.
-3. **Segure Espaço** (ou o botão *Segure para falar*) para interromper. Quem estiver falando é cortado na hora. Ao soltar, a palavra volta às IAs, e quem responde é a IA interrompida, ou a que fez a pergunta.
+2. As duas IAs conversam sozinhas (simuladas por padrão; reais depois de conectar as contas). Às vezes uma delas pergunta algo ao apresentador; nesse caso, a conversa espera a sua resposta.
+3. **Digite sua fala** e envie: quem estiver falando é interrompido e sua fala entra na conversa. Também é possível **segurar Espaço** (ou o botão *Segure para falar*) para interromper sem texto. Quem estiver falando é cortado na hora. Ao soltar, a palavra volta às IAs, e quem responde é a IA interrompida, ou a que fez a pergunta.
 4. **Pausar** congela tudo e preserva a fala atual. **Retomar** continua do mesmo ponto.
 5. **Encerrar** finaliza o episódio. **Novo episódio** volta à preparação, mantendo o tema.
 6. *Simulação → Próxima fala de IA: pergunta ao apresentador* força uma pergunta, útil para demonstrar o fluxo.
@@ -82,7 +94,7 @@ O controle fica numa janela comum do navegador, fora da captura. O palco nunca e
 
 > A integração com o OBS **ainda não foi verificada na prática**. Veja [docs/poc-0-validacao.md](docs/poc-0-validacao.md).
 
-> **Limitação conhecida da PoC-0:** os nomes dos participantes ("Claude", "GPT") ainda estão fixos no código. Eles serão substituídos por identidade configurável (nome de exibição do modelo e fornecedor) no início da PoC-1b. Veja a [ADR 0009](docs/adr/0009-identidade-de-participantes.md).
+Os nomes exibidos no palco são configurados no `/control` (nome de exibição do modelo e fornecedor). Participantes simulados sempre exibem o marcador "simulação". Veja a [ADR 0009](docs/adr/0009-identidade-de-participantes.md).
 
 ## Estrutura
 
@@ -102,3 +114,5 @@ docs/            visão, roadmap, arquitetura, ADRs e relatório de validação
 - [Arquitetura](docs/arquitetura.md)
 - Decisões (ADRs): [docs/adr/](docs/adr/README.md)
 - [Validação da PoC-0](docs/poc-0-validacao.md)
+- [Estado da PoC-1b](docs/poc-1b-status.md) e [guia de conexão das contas](docs/guia-contas.md)
+- Estudos: [viabilidade](docs/estudos/poc-1a-viabilidade.md) e [revisão sobre as assinaturas](docs/estudos/poc-1a-revisao-assinaturas.md)

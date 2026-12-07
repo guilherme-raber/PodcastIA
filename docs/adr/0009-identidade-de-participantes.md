@@ -58,3 +58,11 @@ O apresentador usa o mesmo esquema, sem modelo: o nome de exibição é o nome d
 - Adicionar um fornecedor = um adaptador novo + configuração. O orquestrador, o reducer e as telas não mudam.
 - Os testes passam a usar participantes fictícios próprios.
 - Um teste deve garantir que `src/` não contém um roster fixo. A forma exata desse teste será definida na implementação.
+
+## Emenda — 2026-12-07: implementação na PoC-1b
+
+- A configuração é **editada pela tela `/control`**: não existe edição manual de JSON nem arquivo de exemplo versionado. Ela é salva em `<pasta de dados>/studio.json`, fora do repositório ([ADR 0011](0011-higiene-do-repositorio-publico.md)).
+- O rótulo do fornecedor tem um padrão por tipo de adaptador ("Anthropic", "OpenAI", "Simulação") e pode ser editado.
+- A sugestão de nome de exibição usa o `display_name` da conta ChatGPT ou deriva o nome do ID técnico efetivo, sem tabela de nomes no código.
+- Modelos que a documentação do Claude Code indica como potencialmente pagos por créditos (`fable`, variantes `[1m]`) são **bloqueados** na validação, para garantir custo adicional zero ([ADR 0012](0012-acesso-aos-modelos.md)).
+- O registro mínimo do episódio (`manifest.json`) já guarda a cópia da identidade, com o modelo solicitado. O modelo efetivo fica por fala em `events.jsonl`.

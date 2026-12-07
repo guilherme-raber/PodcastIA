@@ -28,7 +28,7 @@ describe("orquestrador com participantes simulados", () => {
     const completed = s.utterances.filter((u) => u.status === "completed");
     expect(completed.length).toBeGreaterThan(10);
     const speakers = new Set(completed.map((u) => u.speakerId));
-    expect(speakers).toEqual(new Set(["claude", "gpt"]));
+    expect(speakers).toEqual(new Set(["ai-1", "ai-2"]));
     // Sem monólogos encadeados: duas falas seguidas nunca são do mesmo participante.
     for (let i = 1; i < s.utterances.length; i++) {
       expect(s.utterances[i]?.speakerId).not.toBe(s.utterances[i - 1]?.speakerId);

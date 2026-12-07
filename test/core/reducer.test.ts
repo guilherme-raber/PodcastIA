@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_ROSTER } from "../../src/core/participants/roster.ts";
+import { TEST_ROSTER } from "../helpers/roster.ts";
 import { conversationView } from "../../src/core/session/conversation.ts";
 import type { SessionEvent } from "../../src/core/session/events.ts";
 import { invariantViolations } from "../../src/core/session/invariants.ts";
 import { HOST_SPEECH_PLACEHOLDER, reduce } from "../../src/core/session/reducer.ts";
 import { activeElapsedMs, findUtterance, initialSessionState, type SessionState } from "../../src/core/session/types.ts";
 
-const roster = DEFAULT_ROSTER;
+const roster = TEST_ROSTER;
 
 /** Aplica eventos em sequência; falha o teste se algum for rejeitado ou violar invariantes. */
 function apply(state: SessionState, events: Array<[SessionEvent, number]>): SessionState {
@@ -33,7 +33,7 @@ function running(topic = "Buracos negros"): SessionState {
 
 /** Estado com uma fala de IA em andamento, com `presented` já apresentado. */
 function speaking(presented: string, segments = ["Primeira frase aqui.", "Segunda frase."]): SessionState {
-  let s = apply(running(), [[{ type: "turn.begin", participantId: "claude" }, 100]]);
+  let s = apply(running(), [[{ type: "turn.begin", participantId: "ai-1" }, 100]]);
   const id = s.floor.kind === "ai" ? s.floor.utteranceId : "";
   for (const text of segments) s = apply(s, [[{ type: "utterance.segment", utteranceId: id, text }, 200]]);
   s = apply(s, [[{ type: "utterance.speechStart", utteranceId: id }, 300]]);
@@ -117,7 +117,7 @@ describe("máquina de estados — falas, pausa e interrupção", () => {
     expect(u.generatedSegments).toEqual(["Primeira frase aqui.", "Segunda frase."]);
     expect(u.presentedText).toBe("Primeira frase");
     expect(conversationView(s)).toEqual([
-      expect.objectContaining({ speakerId: "claude", text: "Primeira frase", interrupted: false }),
+      expect.objectContaining({ speakerId: "ai-1", text: "Primeira frase", interrupted: false }),
     ]);
   });
 
@@ -125,7 +125,7 @@ describe("máquina de estados — falas, pausa e interrupção", () => {
     const s = apply(speaking("Primeira frase"), [[{ type: "session.pause" }, 500]]);
     const u = s.utterances.at(-1)!;
     expect(u.status).toBe("speaking");
-    expect(s.floor).toMatchObject({ kind: "ai", participantId: "claude" });
+    expect(s.floor).toMatchObject({ kind: "ai", participantId: "ai-1" });
     const resumed = apply(s, [[{ type: "session.resume" }, 900]]);
     expect(resumed.floor).toEqual(s.floor);
     expect(resumed.utterances.at(-1)).toEqual(u);
@@ -138,14 +138,14 @@ describe("máquina de estados — falas, pausa e interrupção", () => {
     expect(cut.presentedText).toBe("Primeira frase");
     expect(s.floor.kind).toBe("host");
     const host = s.utterances.at(-1)!;
-    expect(host).toMatchObject({ speakerId: "host", status: "speaking", addressee: "claude" });
+    expect(host).toMatchObject({ speakerId: "host", status: "speaking", addressee: "ai-1" });
     expect(conversationView(s).map((t) => [t.speakerId, t.text, t.interrupted])).toEqual([
-      ["claude", "Primeira frase", true],
+      ["ai-1", "Primeira frase", true],
     ]);
   });
 
   it("interrupção durante 'pensando' cancela sem deixar texto no contexto", () => {
-    let s = apply(running(), [[{ type: "turn.begin", participantId: "gpt" }, 100]]);
+    let s = apply(running(), [[{ type: "turn.begin", participantId: "ai-2" }, 100]]);
     const id = s.floor.kind === "ai" ? s.floor.utteranceId : "";
     s = apply(s, [
       [{ type: "utterance.segment", utteranceId: id, text: "Gerado mas nunca dito." }, 150],
@@ -182,17 +182,17 @@ describe("máquina de estados — falas, pausa e interrupção", () => {
       [{ type: "utterance.generationComplete", utteranceId: id }, 400],
       [{ type: "utterance.complete", utteranceId: id }, 450],
     ]);
-    expect(s.floor).toEqual({ kind: "awaitingHost", askedBy: "claude", utteranceId: id });
-    expect(attempt(s, { type: "turn.begin", participantId: "gpt" }, 500)).toMatchObject({ ok: false });
+    expect(s.floor).toEqual({ kind: "awaitingHost", askedBy: "ai-1", utteranceId: id });
+    expect(attempt(s, { type: "turn.begin", participantId: "ai-2" }, 500)).toMatchObject({ ok: false });
     s = apply(s, [[{ type: "host.interrupt" }, 600]]);
-    expect(s.utterances.at(-1)).toMatchObject({ speakerId: "host", addressee: "claude" });
+    expect(s.utterances.at(-1)).toMatchObject({ speakerId: "host", addressee: "ai-1" });
   });
 
   it("rejeita destinatário desconhecido ou o próprio autor", () => {
     const s = speaking("");
     const id = s.floor.kind === "ai" ? s.floor.utteranceId : "";
     expect(attempt(s, { type: "utterance.addressee", utteranceId: id, addressee: "ninguem" })).toMatchObject({ ok: false });
-    expect(attempt(s, { type: "utterance.addressee", utteranceId: id, addressee: "claude" })).toMatchObject({ ok: false });
+    expect(attempt(s, { type: "utterance.addressee", utteranceId: id, addressee: "ai-1" })).toMatchObject({ ok: false });
   });
 
   it("encerrar durante uma fala fecha a fala como interrompida", () => {

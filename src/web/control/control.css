@@ -479,3 +479,365 @@ li[data-active="true"] .roster-activity {
     grid-template-columns: 1fr;
   }
 }
+
+/* ---------- PoC-1b: contas, segurança, participantes ---------- */
+
+.accounts,
+.participants {
+  grid-column: span 3;
+}
+
+.brand span {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.subs-pill {
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--hairline);
+  color: var(--ink-soft);
+}
+
+.subs-pill[data-active="true"] {
+  border-color: rgba(124, 203, 181, 0.55);
+  color: #9fe0cc;
+}
+
+.account-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.account {
+  padding: 18px 20px;
+  border-radius: 12px;
+  border: 1px solid var(--hairline);
+  border-left: 3px solid var(--ink-faint);
+}
+
+.account[data-state="connected"] {
+  border-left-color: #5bbf8a;
+}
+
+.account[data-state="connecting"] {
+  border-left-color: var(--warn);
+}
+
+.account[data-state="error"] {
+  border-left-color: var(--live);
+}
+
+.account header {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.account-name {
+  font-family: var(--font-sans);
+  font-size: 19px;
+}
+
+.account-kind {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--ink-faint);
+}
+
+.account-status {
+  font-size: 12px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+
+.account-detail {
+  min-height: 20px;
+  margin: 10px 0 0;
+  font-size: 13px;
+  color: var(--ink-soft);
+  overflow-wrap: anywhere;
+}
+
+.plan-badge {
+  display: inline-block;
+  margin: 10px 0 0;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  background: rgba(124, 203, 181, 0.12);
+  border: 1px solid rgba(124, 203, 181, 0.45);
+  color: #9fe0cc;
+}
+
+.account-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.account-actions a {
+  font-size: 13px;
+  color: var(--ink-soft);
+}
+
+button.siwc {
+  background: #f4f1ea;
+  color: #111;
+  border-color: #f4f1ea;
+  font-weight: 600;
+}
+
+button.siwc:hover:not(:disabled) {
+  background: #fff;
+}
+
+button.small {
+  padding: 6px 10px;
+  font-size: 12px;
+}
+
+button.link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-faint);
+  text-decoration: underline;
+}
+
+.safety {
+  display: flex;
+  gap: 18px;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 16px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  border: 1px solid rgba(226, 181, 92, 0.45);
+  background: rgba(226, 181, 92, 0.06);
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ink-soft);
+}
+
+.safety[data-confirmed="true"] {
+  border-color: rgba(91, 191, 138, 0.45);
+  background: rgba(91, 191, 138, 0.05);
+}
+
+.safety strong {
+  color: var(--ink);
+}
+
+.safety-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  flex-shrink: 0;
+  max-width: 320px;
+  text-align: right;
+}
+
+.problems {
+  margin: 14px 0 0;
+  padding: 12px 16px 12px 34px;
+  border-radius: 10px;
+  background: rgba(229, 72, 77, 0.07);
+  border: 1px solid rgba(229, 72, 77, 0.35);
+  color: #f4c3c4;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.notice {
+  margin: 0 0 16px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid rgba(226, 181, 92, 0.6);
+  background: rgba(226, 181, 92, 0.08);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.notice[data-kind="auth"],
+.notice[data-kind="config"] {
+  border-color: rgba(229, 72, 77, 0.6);
+  background: rgba(229, 72, 77, 0.08);
+}
+
+.notice strong {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--ink);
+}
+
+.say-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.say-form label {
+  color: var(--ink-soft);
+}
+
+textarea {
+  font: inherit;
+  color: inherit;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(236, 231, 222, 0.16);
+  background: rgba(0, 0, 0, 0.35);
+  resize: vertical;
+}
+
+.say-form button {
+  align-self: flex-end;
+}
+
+.config-row.general {
+  display: grid;
+  grid-template-columns: 2fr 1fr 2fr;
+  gap: 14px;
+  margin-bottom: 16px;
+}
+
+.config-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--ink-soft);
+}
+
+.config-form input:not([type="color"]),
+.config-form select {
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(236, 231, 222, 0.16);
+  background: rgba(0, 0, 0, 0.35);
+  color: var(--ink);
+  font: inherit;
+}
+
+.config-form select option {
+  background: #111318;
+}
+
+.config-form input[type="color"] {
+  width: 56px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid rgba(236, 231, 222, 0.16);
+  border-radius: 8px;
+  background: none;
+}
+
+.config-cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.pcard {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+  padding: 16px;
+  border-radius: 12px;
+  border: 1px solid var(--hairline);
+  min-width: 0;
+}
+
+.pcard legend {
+  padding: 0 6px;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
+
+.pcard .inline {
+  display: flex;
+  gap: 8px;
+}
+
+.pcard .inline input {
+  flex: 1;
+  min-width: 0;
+}
+
+.model-field input {
+  margin-top: 6px;
+}
+
+.model-info {
+  margin: 0;
+  font-size: 12px;
+  color: var(--ink-faint);
+  overflow-wrap: anywhere;
+}
+
+.config-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.config-state {
+  font-size: 13px;
+  color: var(--ink-soft);
+}
+
+.config-state[data-kind="error"] {
+  color: #f08a8d;
+}
+
+.config-state[data-kind="ok"] {
+  color: #9fe0cc;
+}
+
+.t-meta {
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--ink-faint);
+  overflow-wrap: anywhere;
+}
+
+.toast[data-kind="ok"] {
+  border-color: rgba(91, 191, 138, 0.5);
+  background: #0f1a14;
+  color: #c7ecd9;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+@media (max-width: 1100px) {
+  .accounts,
+  .participants {
+    grid-column: auto;
+  }
+  .account-grid,
+  .config-cards,
+  .config-row.general {
+    grid-template-columns: 1fr;
+  }
+  .safety {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}

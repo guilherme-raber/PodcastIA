@@ -3,7 +3,9 @@
 - **Data da investigação:** 2026-12-07 (todas as fontes foram consultadas nesta data)
 - **Branch:** `docs/poc-1a-viabilidade`
 - **Escopo:** somente documentação. Nenhuma chamada paga, nenhuma integração e nenhum mecanismo não oficial foi usado.
-- **Status:** aguardando aprovação do responsável pelo produto
+- **Status:** recomendações das seções 13 e 14 **substituídas** pela [revisão sobre as assinaturas](poc-1a-revisao-assinaturas.md). O restante do estudo continua válido.
+
+> **Atenção:** este estudo recomendava APIs pagas, o que foi rejeitado (orçamento adicional de US$ 0, uso pessoal e local). Ele também não considerou duas fontes oficiais: o artigo de suporte da Anthropic sobre usar o Agent SDK e o `claude -p` com a assinatura, e o *Sign in with ChatGPT — ChatGPT plan usage* da OpenAI. Leia a revisão antes de usar as conclusões abaixo.
 
 ## Método
 

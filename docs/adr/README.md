@@ -13,7 +13,7 @@
 | [0009](0009-identidade-de-participantes.md) | Identidade de participantes, fornecedores, modelos e vozes | aceita |
 | [0010](0010-obs-opcional.md) | OBS Studio como integração opcional | aceita |
 | [0011](0011-higiene-do-repositorio-publico.md) | Higiene do repositório público | aceita |
-| [0012](0012-acesso-aos-modelos.md) | Acesso aos modelos: APIs oficiais com chave; assinaturas fora da automação | proposta |
+| [0012](0012-acesso-aos-modelos.md) | Acesso aos modelos pelas assinaturas, em ferramenta local de uso pessoal | proposta (revisão 2) |
 
 ADRs previstas: provedor de TTS (PoC-4) e abordagem de render (PoC-3).
 

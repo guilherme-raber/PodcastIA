@@ -24,7 +24,12 @@ export type SessionCommand =
 export type RuntimeEvent =
   | { readonly type: "turn.begin"; readonly participantId: string }
   | { readonly type: "utterance.addressee"; readonly utteranceId: string; readonly addressee: Addressee }
-  | { readonly type: "utterance.meta"; readonly utteranceId: string; readonly effectiveModelId: string | null }
+  | {
+      readonly type: "utterance.meta";
+      readonly utteranceId: string;
+      readonly effectiveModelId: string | null;
+      readonly effectiveEffort?: string | null;
+    }
   | { readonly type: "utterance.segment"; readonly utteranceId: string; readonly text: string }
   | { readonly type: "utterance.generationComplete"; readonly utteranceId: string }
   | { readonly type: "utterance.speechStart"; readonly utteranceId: string }

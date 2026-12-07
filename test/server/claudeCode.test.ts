@@ -21,13 +21,20 @@ afterEach(async () => {
 });
 
 /** O PodcastIA recebe um ambiente com chaves de API: elas NÃO podem chegar ao processo. */
-const PARENT_ENV = { ...process.env, ANTHROPIC_API_KEY: "sk-ant-proibida", OPENAI_API_KEY: "sk-proibida" };
+const PARENT_ENV = {
+  ...process.env,
+  ANTHROPIC_API_KEY: "sk-ant-proibida",
+  OPENAI_API_KEY: "sk-proibida",
+  // Teria precedência sobre --effort; não pode chegar ao processo.
+  CLAUDE_CODE_EFFORT_LEVEL: "max",
+};
 
-function mind(scenario: string, idleTimeoutMs?: number) {
+function mind(scenario: string, idleTimeoutMs?: number, effort: string | null = null) {
   return createClaudeCodeMind({
     resolveExecutable: () => process.execPath,
     prefixArgs: [FAKE, report, scenario],
     model: "sonnet",
+    effort,
     workRoot: join(dir, "work"),
     env: PARENT_ENV,
     log: silentLogger,
@@ -36,10 +43,10 @@ function mind(scenario: string, idleTimeoutMs?: number) {
 }
 
 const self = TEST_ROSTER.find((p) => p.id === "ai-1")!;
-async function run(scenario: string, signal = new AbortController().signal, idleTimeoutMs?: number) {
+async function run(scenario: string, signal = new AbortController().signal, idleTimeoutMs?: number, effort: string | null = null) {
   const events: MindEvent[] = [];
   try {
-    for await (const e of mind(scenario, idleTimeoutMs).generate({
+    for await (const e of mind(scenario, idleTimeoutMs, effort).generate({
       self,
       roster: TEST_ROSTER,
       topic: "Tema",
@@ -74,12 +81,14 @@ describe("Claude Code CLI — processo isolado, sem ferramentas (executável fal
     expect(args).toContain("--include-partial-messages");
     expect(args).not.toContain("--console");
     expect(args).not.toContain("--bare");
+    expect(args).not.toContain("--effort"); // sem esforço configurado: padrão do Claude Code
     // A transcrição vai pela entrada padrão, como dados citados.
     expect(r.stdin).toContain("<transcricao>");
     expect(r.stdin).toContain("Bem-vindos.");
     // Nenhuma chave de API chega ao processo; o diretório de trabalho está vazio.
     expect(r.envKeys).not.toContain("ANTHROPIC_API_KEY");
     expect(r.envKeys).not.toContain("OPENAI_API_KEY");
+    expect(r.envKeys).not.toContain("CLAUDE_CODE_EFFORT_LEVEL");
     expect(r.cwdEntries).toEqual([]);
 
     expect(events).toContainEqual({ type: "meta", effectiveModelId: "claude-modelo-teste-5-5" });
@@ -90,6 +99,13 @@ describe("Claude Code CLI — processo isolado, sem ferramentas (executável fal
     ]);
     // O diretório temporário da fala é apagado.
     expect(await readdir(join(dir, "work"))).toEqual([]);
+  });
+
+  it("esforço configurado vai pela flag documentada --effort", async () => {
+    expect((await run("ok", new AbortController().signal, undefined, "medium")).error).toBeNull();
+    const { args } = JSON.parse(await readFile(report, "utf8")) as { args: string[] };
+    expect(args[args.indexOf("--effort") + 1]).toBe("medium");
+    expect(args.filter((a) => a === "--effort")).toHaveLength(1);
   });
 
   it("cota rejeitada pausa com o horário de reinício, sem comprar créditos", async () => {

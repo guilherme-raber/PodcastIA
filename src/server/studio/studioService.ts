@@ -130,6 +130,7 @@ export class StudioService {
             resolveExecutable: () => this.claude.executable(),
             ...(this.#options.claudePrefixArgs ? { prefixArgs: this.#options.claudePrefixArgs } : {}),
             model: p.model,
+            effort: p.effort || null,
             workRoot: join(dataDir, "work", p.id),
             env,
             log,
@@ -142,6 +143,7 @@ export class StudioService {
             auth: this.chatgpt,
             apiBase: this.chatgpt.apiBase,
             model: p.model,
+            effort: p.effort || null,
             log,
             ...(this.#options.fetch ? { fetch: this.#options.fetch } : {}),
           }),
@@ -178,10 +180,18 @@ export class StudioService {
       const s = this.chatgpt.state();
       if (s.connection !== "connected") out.push("Conecte sua conta ChatGPT (Continue with ChatGPT).");
       else if (!s.planUsageEnabled) out.push("Autorize o uso do plano ChatGPT ao conectar a conta.");
-      else if (this.#chatgptModels) {
+      else if (!this.#chatgptModels) out.push("A lista de modelos da conta ChatGPT não foi obtida. Use \"Atualizar modelos\".");
+      else {
         for (const p of c.participants) {
-          if (p.provider === "chatgpt-plan" && !this.#chatgptModels.some((m) => m.value === p.model)) {
-            out.push(`O modelo "${p.model}" não está disponível na sua conta ChatGPT.`);
+          if (p.provider !== "chatgpt-plan") continue;
+          const option = this.#chatgptModels.find((m) => m.value === p.model);
+          if (!option) out.push(`O modelo "${p.model}" não está disponível na sua conta ChatGPT.`);
+          else if (p.effort && !option.efforts?.includes(p.effort)) {
+            out.push(
+              option.efforts
+                ? `O catálogo da sua conta não lista o esforço "${p.effort}" para ${option.label} (disponíveis: ${option.efforts.join(", ") || "nenhum"}).`
+                : `O catálogo da sua conta não informa níveis de esforço para ${option.label}; use o padrão do fornecedor.`,
+            );
           }
         }
       }

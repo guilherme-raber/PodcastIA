@@ -361,10 +361,7 @@ export class ChatGptAuth {
     const body = (await res.json()) as { models?: Array<Record<string, unknown>> };
     return (body.models ?? [])
       .filter((m) => m.visibility === "list" && typeof m.slug === "string")
-      .map((m) => ({
-        value: m.slug as string,
-        label: typeof m.display_name === "string" && m.display_name ? (m.display_name as string) : (m.slug as string),
-      }));
+      .map((m) => modelOptionFromCatalog(m));
   }
 
   async #clearTokens(message: string | null): Promise<void> {
@@ -496,4 +493,41 @@ class TokenEndpointError extends Error {
       "refresh_token_reused",
     ].includes(this.code);
   }
+}
+
+/**
+ * Converte uma entrada do catálogo de modelos da conta. Os níveis de esforço só são aceitos
+ * se vierem do próprio catálogo (`supported_reasoning_levels`), como texto ou `{ effort }`.
+ */
+export function modelOptionFromCatalog(m: Record<string, unknown>): ModelOption {
+  const slug = m.slug as string;
+  const label = typeof m.display_name === "string" && m.display_name ? m.display_name : slug;
+  const raw = m.supported_reasoning_levels;
+  const efforts = Array.isArray(raw)
+    ? [
+        ...new Set(
+          raw
+            .map((level: unknown) =>
+              typeof level === "string" ? level : typeof level === "object" && level !== null ? (level as Record<string, unknown>).effort : null,
+            )
+            .filter((e): e is string => typeof e === "string" && /^[a-z]{1,16}$/.test(e)),
+        ),
+      ]
+    : null;
+  const def = typeof m.default_reasoning_level === "string" ? m.default_reasoning_level : null;
+  const descriptions: Record<string, string> = {};
+  for (const level of Array.isArray(raw) ? raw : []) {
+    if (typeof level !== "object" || level === null) continue;
+    const { effort, description } = level as Record<string, unknown>;
+    if (typeof effort === "string" && efforts?.includes(effort) && typeof description === "string" && description.trim()) {
+      descriptions[effort] = description.replace(/\s+/g, " ").trim().slice(0, 160);
+    }
+  }
+  return {
+    value: slug,
+    label,
+    ...(efforts ? { efforts } : {}),
+    ...(efforts ? { defaultEffort: def && efforts.includes(def) ? def : null } : {}),
+    ...(Object.keys(descriptions).length > 0 ? { effortDescriptions: descriptions } : {}),
+  };
 }

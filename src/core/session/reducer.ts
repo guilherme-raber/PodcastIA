@@ -137,6 +137,8 @@ export function reduce(state: SessionState, event: SessionEvent, ctx: ReduceCont
         endedAtMs: null,
         requestedModelId: null,
         effectiveModelId: null,
+        requestedEffort: null,
+        effectiveEffort: null,
         failureReason: null,
       };
       return ok({
@@ -188,6 +190,8 @@ export function reduce(state: SessionState, event: SessionEvent, ctx: ReduceCont
         endedAtMs: null,
         requestedModelId: speaker.modelId,
         effectiveModelId: null,
+        requestedEffort: speaker.effort,
+        effectiveEffort: null,
         failureReason: null,
       };
       return ok({
@@ -212,8 +216,16 @@ export function reduce(state: SessionState, event: SessionEvent, ctx: ReduceCont
     case "utterance.meta": {
       const current = currentAiUtterance(state, event.utteranceId);
       if (!current) return staleUtterance(event.utteranceId);
-      if (event.effectiveModelId === null) return ok(state);
-      return ok(updateUtterance(state, current.id, (u) => ({ ...u, effectiveModelId: event.effectiveModelId })));
+      const model = event.effectiveModelId;
+      const effort = event.effectiveEffort ?? null;
+      if (model === null && effort === null) return ok(state);
+      return ok(
+        updateUtterance(state, current.id, (u) => ({
+          ...u,
+          ...(model !== null ? { effectiveModelId: model } : {}),
+          ...(effort !== null ? { effectiveEffort: effort } : {}),
+        })),
+      );
     }
 
     case "utterance.segment": {

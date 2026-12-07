@@ -33,6 +33,15 @@ export interface ClaudeAccountState {
 export interface ModelOption {
   readonly value: string;
   readonly label: string;
+  /**
+   * Níveis de esforço de raciocínio que o catálogo do fornecedor informa para este modelo.
+   * Ausente = o catálogo não informa (só o padrão do fornecedor pode ser usado).
+   */
+  readonly efforts?: readonly string[];
+  /** Nível padrão informado pelo catálogo, se houver. */
+  readonly defaultEffort?: string | null;
+  /** Descrição de cada nível, exatamente como o catálogo informa (exibida no /control). */
+  readonly effortDescriptions?: Readonly<Record<string, string>>;
 }
 
 export interface StudioState {

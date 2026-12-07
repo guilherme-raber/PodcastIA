@@ -18,6 +18,8 @@ export interface ParticipantProfile {
   readonly providerKind: ProviderKind;
   /** ID técnico solicitado. Exibido só no /control e nos metadados, nunca no palco. */
   readonly modelId: string | null;
+  /** Esforço de raciocínio solicitado (null = padrão do fornecedor ou não se aplica). */
+  readonly effort: string | null;
   /** Participantes simulados exibem um marcador obrigatório (imposto pelo código). */
   readonly simulated: boolean;
   /** Cor de destaque (CSS). */

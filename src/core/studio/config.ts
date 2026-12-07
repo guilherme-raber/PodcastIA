@@ -21,6 +21,11 @@ export interface AiParticipantConfig {
   readonly provider: AiProviderKind;
   /** ID técnico solicitado (vazio para simulação). */
   readonly model: string;
+  /**
+   * Esforço de raciocínio solicitado ("" = padrão do fornecedor). Só valores documentados;
+   * um valor não suportado pelo modelo bloqueia o início, nunca é trocado em silêncio.
+   */
+  readonly effort: string;
 }
 
 export interface HostConfig {
@@ -49,8 +54,8 @@ export const DEFAULT_STUDIO_CONFIG: StudioConfig = {
   showName: "PodcastIA",
   host: { displayName: "Apresentador", subtitle: "Apresentador", accent: "#EDE6DA" },
   participants: [
-    { id: "ai-1", displayName: "Participante A", providerLabel: "Simulação", accent: "#E3A27A", provider: "simulated", model: "" },
-    { id: "ai-2", displayName: "Participante B", providerLabel: "Simulação", accent: "#7CCBB5", provider: "simulated", model: "" },
+    { id: "ai-1", displayName: "Participante A", providerLabel: "Simulação", accent: "#E3A27A", provider: "simulated", model: "", effort: "" },
+    { id: "ai-2", displayName: "Participante B", providerLabel: "Simulação", accent: "#7CCBB5", provider: "simulated", model: "", effort: "" },
   ],
   presentation: { wordsPerMinute: 165 },
   claudeCode: { command: "claude" },
@@ -62,6 +67,31 @@ export const DEFAULT_STUDIO_CONFIG: StudioConfig = {
  * créditos de uso em vez dos limites da assinatura. Bloqueados para garantir custo adicional zero.
  */
 export const CLAUDE_MODEL_BLOCKLIST: readonly RegExp[] = [/fable/i, /\[1m\]/i];
+
+/** Níveis de `--effort` documentados para o Claude Code (o suporte varia por modelo). */
+export const CLAUDE_EFFORT_LEVELS = ["low", "medium", "high", "xhigh", "max"] as const;
+/**
+ * Formato de um nível de `reasoning.effort` do ChatGPT. Não há lista fixa: cada modelo só aceita
+ * os níveis que o catálogo da própria conta informar para ele (conferido antes de iniciar).
+ */
+export const CHATGPT_EFFORT_FORMAT = /^[a-z]{1,16}$/;
+/**
+ * Níveis recusados mesmo se o catálogo oferecer: "ultra" é descrito pelo catálogo como raciocínio
+ * "with automatic task delegation", o que foge do participante sem ferramentas e de uso previsível.
+ */
+export const CHATGPT_EFFORT_BLOCKLIST: readonly string[] = ["ultra"];
+
+export const EFFORT_LABELS: Readonly<Record<string, string>> = {
+  "": "Padrão do fornecedor",
+  none: "Nenhum (none)",
+  minimal: "Mínimo (minimal)",
+  low: "Baixo (low)",
+  medium: "Médio (medium)",
+  high: "Alto (high)",
+  xhigh: "Extra alto (xhigh)",
+  max: "Máximo (max)",
+  ultra: "Ultra (ultra)",
+};
 
 export const LIMITS = {
   name: 40,
@@ -170,6 +200,15 @@ export function parseEditableConfig(
         add(f("model"), "Este modelo pode consumir créditos de uso pagos e está bloqueado (custo adicional zero).");
       }
     }
+    const effort = p.effort === undefined || p.effort === null ? "" : (text(p.effort) ?? "");
+    if (effort && provider === "simulated") add(f("effort"), "Participantes simulados não têm esforço de raciocínio.");
+    else if (effort && provider === "claude-code" && !(CLAUDE_EFFORT_LEVELS as readonly string[]).includes(effort)) {
+      add(f("effort"), `Esforço inválido para o Claude Code. Use: ${CLAUDE_EFFORT_LEVELS.join(", ")}.`);
+    } else if (effort && provider === "chatgpt-plan" && !CHATGPT_EFFORT_FORMAT.test(effort)) {
+      add(f("effort"), "Esforço inválido para o ChatGPT. Escolha um dos níveis do catálogo da sua conta.");
+    } else if (effort && provider === "chatgpt-plan" && CHATGPT_EFFORT_BLOCKLIST.includes(effort)) {
+      add(f("effort"), `O nível "${effort}" delega tarefas automaticamente e não é usado pelo PodcastIA.`);
+    }
     return {
       id,
       displayName: checkName(f("displayName"), p.displayName, LIMITS.name),
@@ -177,6 +216,7 @@ export function parseEditableConfig(
       accent: checkAccent(f("accent"), p.accent),
       provider: provider ?? "simulated",
       model: provider === "simulated" ? "" : model,
+      effort: provider === "simulated" ? "" : effort,
     };
   }) as unknown as [AiParticipantConfig, AiParticipantConfig];
 
@@ -230,6 +270,7 @@ export function buildRoster(config: StudioConfig): ParticipantProfile[] {
     provider: p.providerLabel,
     providerKind: p.provider,
     modelId: p.provider === "simulated" ? null : p.model,
+    effort: p.provider === "simulated" || !p.effort ? null : p.effort,
     simulated: p.provider === "simulated",
     accent: p.accent,
   });
@@ -240,6 +281,7 @@ export function buildRoster(config: StudioConfig): ParticipantProfile[] {
     provider: config.host.subtitle,
     providerKind: "host",
     modelId: null,
+    effort: null,
     simulated: false,
     accent: config.host.accent,
   };

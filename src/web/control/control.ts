@@ -1,7 +1,15 @@
 import type { Command } from "../../core/protocol.ts";
 import type { SessionSnapshot } from "../../core/session/snapshot.ts";
 import type { Utterance } from "../../core/session/types.ts";
-import { humanizeModelId, type AiParticipantConfig, type AiProviderKind, type StudioConfig } from "../../core/studio/config.ts";
+import {
+  CHATGPT_EFFORT_BLOCKLIST,
+  CLAUDE_EFFORT_LEVELS,
+  EFFORT_LABELS,
+  humanizeModelId,
+  type AiParticipantConfig,
+  type AiProviderKind,
+  type StudioConfig,
+} from "../../core/studio/config.ts";
 import type { ModelOption, StudioState } from "../../core/studio/state.ts";
 import { SessionConnection, type CommandOutcome } from "../shared/connection.ts";
 import { formatDuration, PHASE_LABEL, STATUS_LABEL } from "../shared/format.ts";
@@ -298,6 +306,35 @@ function fillModelSelect(card: HTMLElement, provider: AiProviderKind, current: s
   }
 }
 
+/**
+ * Níveis oferecidos: Claude Code usa a lista documentada do CLI; o ChatGPT, só os níveis que o
+ * catálogo da conta informar para o modelo escolhido. "" = padrão do fornecedor.
+ */
+function effortChoices(provider: AiProviderKind, model: string): readonly string[] {
+  if (provider === "claude-code") return CLAUDE_EFFORT_LEVELS;
+  if (provider === "chatgpt-plan") {
+    const efforts = modelOptionsFor(connection.studio, provider)?.find((o) => o.value === model)?.efforts ?? [];
+    return efforts.filter((e) => !CHATGPT_EFFORT_BLOCKLIST.includes(e));
+  }
+  return [];
+}
+
+function fillEffortSelect(card: HTMLElement, provider: AiProviderKind, model: string, current: string): void {
+  const select = field<HTMLSelectElement>(card, "effort");
+  select.replaceChildren(new Option(EFFORT_LABELS[""] ?? "Padrão", ""));
+  const choices = effortChoices(provider, model);
+  const option = provider === "chatgpt-plan" ? modelOptionsFor(connection.studio, provider)?.find((o) => o.value === model) : undefined;
+  for (const e of choices) {
+    const item = new Option(`${EFFORT_LABELS[e] ?? e}${e === option?.defaultEffort ? " · padrão do modelo" : ""}`, e);
+    const description = option?.effortDescriptions?.[e];
+    if (description) item.title = description;
+    select.append(item);
+  }
+  if (current && !choices.includes(current)) select.append(new Option(`${EFFORT_LABELS[current] ?? current} (não informado para este modelo)`, current));
+  select.value = current;
+  select.disabled = provider === "simulated";
+}
+
 function writeForm(config: StudioConfig): void {
   field<HTMLInputElement>(configForm, "showName").value = config.showName;
   field<HTMLInputElement>(configForm, "wpm").value = String(config.presentation.wordsPerMinute);
@@ -309,6 +346,7 @@ function writeForm(config: StudioConfig): void {
     const card = cardOf(p.id);
     field<HTMLSelectElement>(card, "provider").value = p.provider;
     fillModelSelect(card, p.provider, p.model);
+    fillEffortSelect(card, p.provider, p.model, p.effort);
     field<HTMLInputElement>(card, "displayName").value = p.displayName;
     field<HTMLInputElement>(card, "providerLabel").value = p.providerLabel;
     field<HTMLInputElement>(card, "accent").value = p.accent.toLowerCase();
@@ -331,6 +369,7 @@ function readForm(): StudioConfig | null {
       id: p.id,
       provider,
       model: provider === "simulated" ? "" : modelOf(card),
+      effort: provider === "simulated" ? "" : field<HTMLSelectElement>(card, "effort").value,
       displayName: field<HTMLInputElement>(card, "displayName").value,
       providerLabel: field<HTMLInputElement>(card, "providerLabel").value,
       accent: field<HTMLInputElement>(card, "accent").value.toUpperCase(),
@@ -363,11 +402,14 @@ configForm.addEventListener("change", (event) => {
   if (card && target.getAttribute("name") === "provider") {
     const provider = (target as HTMLSelectElement).value as AiProviderKind;
     fillModelSelect(card, provider, "");
+    fillEffortSelect(card, provider, modelOf(card), "");
     const label = field<HTMLInputElement>(card, "providerLabel");
     if (Object.values(DEFAULT_PROVIDER_LABEL).includes(label.value) || !label.value) label.value = DEFAULT_PROVIDER_LABEL[provider];
   }
   if (card && target.getAttribute("name") === "modelSelect") {
     field<HTMLInputElement>(card, "modelCustom").hidden = (target as HTMLSelectElement).value !== "__custom__";
+    const provider = field<HTMLSelectElement>(card, "provider").value as AiProviderKind;
+    fillEffortSelect(card, provider, modelOf(card), field<HTMLSelectElement>(card, "effort").value);
   }
   markDirty();
 });
@@ -427,7 +469,7 @@ function renderParticipantInfo(): void {
     const effective = lastEffectiveModel(slot);
     info.textContent = profile?.simulated
       ? "Participante simulado: o palco mostra o marcador “simulação”."
-      : `Solicitado: ${profile?.modelId ?? "—"} · Efetivo: ${effective ?? "ainda não informado"}`;
+      : `Solicitado: ${profile?.modelId ?? "—"} · esforço ${profile?.effort ?? "padrão"} · Efetivo: ${effective ?? "ainda não informado"}`;
   }
 }
 
@@ -570,7 +612,10 @@ function transcriptItem(s: SessionSnapshot, u: Utterance, nameOf: (id: string) =
     const meta = document.createElement("div");
     meta.className = "t-meta";
     const parts: string[] = [];
-    if (u.requestedModelId) parts.push(`modelo solicitado ${u.requestedModelId} · efetivo ${u.effectiveModelId ?? "não informado"}`);
+    if (u.requestedModelId) {
+      parts.push(`modelo solicitado ${u.requestedModelId} · efetivo ${u.effectiveModelId ?? "não informado"}`);
+      parts.push(`esforço solicitado ${u.requestedEffort ?? "padrão"} · efetivo ${u.effectiveEffort ?? "não informado"}`);
+    }
     if (u.failureReason) parts.push(`falha: ${u.failureReason}`);
     meta.textContent = parts.join(" · ");
     li.append(meta);

@@ -28,6 +28,8 @@ export interface ClaudeCodeMindOptions {
   /** Argumentos antes dos do PodcastIA (usado só em testes, com um executável falso). */
   readonly prefixArgs?: readonly string[];
   readonly model: string;
+  /** Nível de `--effort` (null = padrão do Claude Code para o modelo). */
+  readonly effort?: string | null;
   /** Pasta onde cada fala ganha um diretório temporário próprio. */
   readonly workRoot: string;
   readonly env: Readonly<Record<string, string | undefined>>;
@@ -36,8 +38,8 @@ export interface ClaudeCodeMindOptions {
   readonly idleTimeoutMs?: number;
 }
 
-export function claudeArgs(model: string, systemPromptFile: string): string[] {
-  return [
+export function claudeArgs(model: string, systemPromptFile: string, effort: string | null = null): string[] {
+  const args = [
     "-p",
     CLAUDE_QUERY,
     "--output-format",
@@ -59,6 +61,9 @@ export function claudeArgs(model: string, systemPromptFile: string): string[] {
     "--model",
     model,
   ];
+  // Flag documentada; a variável CLAUDE_CODE_EFFORT_LEVEL (que teria precedência) nunca chega ao processo.
+  if (effort) args.push("--effort", effort);
+  return args;
 }
 
 /** Classifica mensagens de erro do Claude Code (limites, autenticação, indisponibilidade). */
@@ -110,7 +115,7 @@ export function createClaudeCodeMind(options: ClaudeCodeMindOptions): Mind {
         await writeFile(promptFile, buildSystemPrompt(request), "utf8");
         if (request.signal.aborted) throw new AbortedError();
 
-        const proc = spawnExecutable(executable, [...(options.prefixArgs ?? []), ...claudeArgs(options.model, promptFile)], {
+        const proc = spawnExecutable(executable, [...(options.prefixArgs ?? []), ...claudeArgs(options.model, promptFile, options.effort ?? null)], {
           cwd,
           env: childEnv(options.env),
         });

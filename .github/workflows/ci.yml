@@ -1,0 +1,42 @@
+name: CI
+
+# Verificação estática, testes simulados e build. Não usa segredos nem contas:
+# todos os testes falam com servidores e executáveis FALSOS locais (nenhuma chamada externa).
+
+on:
+  push:
+    branches: [main, "feat/**", "docs/**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Verificação (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - name: Instalar dependências
+        run: npm ci
+      - name: Verificação de tipos
+        run: npm run typecheck
+      - name: Testes (simulados)
+        run: npm test
+      - name: Build
+        run: npm run build

@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ParticipantError, type MindEvent } from "../../src/core/participants/contracts.ts";
-import { ChatGptAuth } from "../../src/server/auth/chatgptAuth.ts";
+import { ChatGptAuth, modelOptionFromCatalog } from "../../src/server/auth/chatgptAuth.ts";
 import { silentLogger } from "../../src/server/log.ts";
 import { createChatGptPlanMind } from "../../src/server/providers/chatgptPlanMind.ts";
 import { MemorySecretStore } from "../../src/server/secrets/secretStore.ts";
@@ -213,17 +213,36 @@ describe("Sign in with ChatGPT — login oficial (servidor falso)", () => {
   it("lista só os modelos de exibição da conta", async () => {
     const auth = newAuth();
     await connect(auth);
-    expect(await auth.listModels()).toEqual([{ value: "modelo-teste-1", label: "Modelo Teste 1" }]);
+    expect(await auth.listModels()).toEqual([
+      {
+        value: "modelo-teste-1",
+        label: "Modelo Teste 1",
+        efforts: ["low", "medium", "high", "xhigh"],
+        defaultEffort: "medium",
+        effortDescriptions: { low: "rápido", medium: "equilibrado", high: "profundo", xhigh: "extra alto" },
+      },
+      { value: "modelo-sem-niveis", label: "Sem níveis" },
+    ]);
+  });
+
+  it("níveis de esforço só vêm do catálogo: texto ou { effort }, sem valores estranhos", () => {
+    expect(modelOptionFromCatalog({ slug: "m", supported_reasoning_levels: ["low", { effort: "xhigh" }, { effort: "--x" }, 7, "low"] })).toEqual({
+      value: "m",
+      label: "m",
+      efforts: ["low", "xhigh"],
+      defaultEffort: null,
+    });
+    expect(modelOptionFromCatalog({ slug: "m", supported_reasoning_levels: [], default_reasoning_level: "high" })).toMatchObject({ efforts: [], defaultEffort: null });
   });
 });
 
 describe("Mind ChatGPT (plano) — streaming", () => {
   const self = TEST_ROSTER.find((p) => p.id === "ai-2")!;
-  async function collect(mode: FakeOpenAI["responsesMode"], signal = new AbortController().signal) {
+  async function collect(mode: FakeOpenAI["responsesMode"], signal = new AbortController().signal, effort: string | null = null) {
     const auth = newAuth();
     await connect(auth);
     fake.responsesMode = mode;
-    const mind = createChatGptPlanMind({ auth, apiBase: fake.endpoints.apiBase, model: "modelo-teste-1", log: silentLogger });
+    const mind = createChatGptPlanMind({ auth, apiBase: fake.endpoints.apiBase, model: "modelo-teste-1", effort, log: silentLogger });
     const events: MindEvent[] = [];
     try {
       for await (const e of mind.generate({ self, roster: TEST_ROSTER, topic: "T", showName: "P", conversation: [], hints: {}, signal })) {
@@ -249,7 +268,16 @@ describe("Mind ChatGPT (plano) — streaming", () => {
     expect(body).toMatchObject({ model: "modelo-teste-1", store: false, stream: true });
     expect(body).not.toHaveProperty("tools");
     expect(body).not.toHaveProperty("max_output_tokens");
+    expect(body).not.toHaveProperty("reasoning"); // sem esforço configurado: padrão do modelo
+    expect(events).toContainEqual({ type: "meta", effectiveModelId: null, effectiveEffort: "medium" });
     expect(fake.responseAuthHeaders[0]).toMatch(/^Bearer at-/);
+  });
+
+  it("envia reasoning.effort configurado e registra o esforço que o ChatGPT informou", async () => {
+    const { events, error } = await collect("ok", new AbortController().signal, "xhigh");
+    expect(error).toBeNull();
+    expect(fake.responseBodies[0]).toMatchObject({ reasoning: { effort: "xhigh" } });
+    expect(events).toContainEqual({ type: "meta", effectiveModelId: null, effectiveEffort: "xhigh" });
   });
 
   it.each([

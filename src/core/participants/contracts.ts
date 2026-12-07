@@ -21,7 +21,12 @@ export type MindEvent =
    * Metadados do modelo. `effectiveModelId` só é preenchido com o que o fornecedor INFORMOU;
    * se não informar, fica null — nunca uma cópia do ID solicitado (ADR 0004, emenda).
    */
-  | { readonly type: "meta"; readonly effectiveModelId: string | null };
+  | {
+      readonly type: "meta";
+      readonly effectiveModelId: string | null;
+      /** Esforço de raciocínio que o fornecedor INFORMOU ter usado (ausente/null se não informou). */
+      readonly effectiveEffort?: string | null;
+    };
 
 /** Categoria de falha de um participante real. Toda falha pausa o episódio (ADR 0012). */
 export type ParticipantErrorKind = "quota" | "auth" | "unavailable" | "protocol" | "config";

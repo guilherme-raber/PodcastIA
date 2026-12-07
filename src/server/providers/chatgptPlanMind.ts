@@ -17,6 +17,8 @@ export interface ChatGptPlanMindOptions {
   readonly auth: ChatGptTokenSource;
   readonly apiBase: string;
   readonly model: string;
+  /** `reasoning.effort` (null = padrão do modelo). Validado contra o catálogo antes de iniciar. */
+  readonly effort?: string | null;
   readonly log: Logger;
   readonly fetch?: typeof fetch;
 }
@@ -73,6 +75,7 @@ export function createChatGptPlanMind(options: ChatGptPlanMindOptions): Mind {
           input: [{ role: "user", content: buildTranscriptMessage(request) }],
           store: false,
           stream: true,
+          ...(options.effort ? { reasoning: { effort: options.effort } } : {}),
         }),
         signal: request.signal,
       });
@@ -90,8 +93,15 @@ export function createChatGptPlanMind(options: ChatGptPlanMindOptions): Mind {
         throw new ParticipantError(kind, message);
       }
 
+      // Cabeçalhos de limite/uso, se o servidor enviar (sem segredos): medição de cota.
+      const usageHeaders = [...response.headers].filter(
+        ([k]) => /^x-(codex|ratelimit|openai-usage)/i.test(k) && !/turn-state/i.test(k), // turn-state é um estado opaco
+      );
+      if (usageHeaders.length > 0) options.log(`ChatGPT cabeçalhos de uso: ${redact(usageHeaders.map(([k, v]) => `${k}=${v}`).join("; ")).slice(0, 600)}`);
+
       const assembler = new SpeechAssembler(request.roster, request.self.id);
       let model: string | null = null;
+      let effort: string | null = null;
       let addresseeSent = false;
       let completed = false;
 
@@ -117,6 +127,11 @@ export function createChatGptPlanMind(options: ChatGptPlanMindOptions): Mind {
           if (resp && typeof resp.model === "string" && resp.model !== model) {
             model = resp.model;
             yield { type: "meta", effectiveModelId: model };
+          }
+          const reasoning = resp?.reasoning as Record<string, unknown> | undefined;
+          if (typeof reasoning?.effort === "string" && reasoning.effort !== effort) {
+            effort = reasoning.effort;
+            yield { type: "meta", effectiveModelId: null, effectiveEffort: effort };
           }
           if (type === "response.output_text.delta" && typeof event.delta === "string") {
             yield* emit(assembler.push(event.delta));

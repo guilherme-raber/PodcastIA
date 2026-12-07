@@ -39,6 +39,10 @@ export interface Utterance {
   readonly requestedModelId: string | null;
   /** Modelo efetivamente usado, só se o fornecedor informou. */
   readonly effectiveModelId: string | null;
+  /** Esforço de raciocínio solicitado (null = padrão do fornecedor). */
+  readonly requestedEffort: string | null;
+  /** Esforço efetivamente usado, só se o fornecedor informou. */
+  readonly effectiveEffort: string | null;
   /** Motivo da falha, quando status = "failed". */
   readonly failureReason: string | null;
 }

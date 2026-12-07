@@ -3,7 +3,8 @@ import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import type { Clock } from "../../core/clock.ts";
 import type { CommandResult, Orchestrator } from "../../core/orchestrator/orchestrator.ts";
-import type { AiAgent } from "../../core/participants/contracts.ts";
+import { createAudioVoice, type AudioVoice, type PlayedClip } from "../../core/participants/audioVoice.ts";
+import type { AiAgent, Mind } from "../../core/participants/contracts.ts";
 import type { ParticipantProfile } from "../../core/participants/roster.ts";
 import { createSimulatedMind, type SimulatedMindTiming } from "../../core/participants/simulated/simulatedMind.ts";
 import { createSimulatedVoice, type SimulatedVoiceTiming } from "../../core/participants/simulated/simulatedVoice.ts";
@@ -13,6 +14,7 @@ import {
   parseEditableConfig,
   usesRealProviders,
   type StudioConfig,
+  type VoiceConfig,
 } from "../../core/studio/config.ts";
 import { USAGE_LINKS, type ModelOption, type StudioCommand, type StudioState } from "../../core/studio/state.ts";
 import { ChatGptAuth, type ChatGptEndpoints } from "../auth/chatgptAuth.ts";
@@ -22,6 +24,7 @@ import { createChatGptPlanMind } from "../providers/chatgptPlanMind.ts";
 import { createClaudeCodeMind } from "../providers/claudeCodeMind.ts";
 import { findForbiddenEnv } from "../providers/processEnv.ts";
 import type { SecretStore } from "../secrets/secretStore.ts";
+import { defaultTtsPaths, TtsService, type TtsPaths } from "../voice/ttsService.ts";
 import { StudioConfigStore } from "./configStore.ts";
 
 /** Opções de modelo do Claude Code: apelidos documentados do CLI (o modelo concreto vem da resposta). */
@@ -43,6 +46,10 @@ export interface StudioServiceOptions {
   readonly fetch?: typeof fetch;
   /** Só para testes: prefixo de argumentos do executável falso do Claude Code. */
   readonly claudePrefixArgs?: readonly string[];
+  /** Raiz do projeto (onde está tools/tts/worker.py). */
+  readonly projectRoot?: string;
+  /** Caminhos da voz local (padrão: pasta de dados + projeto). */
+  readonly ttsPaths?: TtsPaths;
   /** Só para testes: acelerar a simulação. */
   readonly simulatedTiming?: { mind?: Partial<SimulatedMindTiming>; voice?: Partial<SimulatedVoiceTiming> };
 }
@@ -57,9 +64,32 @@ export function voiceTimingForWpm(wpm: number): Partial<SimulatedVoiceTiming> {
   return { baseWordMs: perWord * 0.45, perCharMs: (perWord * 0.55) / 5, commaPauseMs: 140, sentencePauseMs: 300 };
 }
 
+/** Ligação com o episódio em andamento: relógio de mídia e gravação dos clipes. */
+export interface MediaHooks {
+  mediaNow(): number;
+  onClip(participantId: string, clip: PlayedClip): void;
+}
+
+/** Repassa cada frase gerada à voz antes de ela ser falada: a síntese anda à frente da reprodução. */
+function prefetching(mind: Mind, voice: AudioVoice): Mind {
+  return {
+    async *generate(request) {
+      for await (const event of mind.generate(request)) {
+        if (event.type === "segment") {
+          const text = event.text.replace(/\s+/g, " ").trim();
+          if (text) voice.prefetch(text);
+        }
+        yield event;
+      }
+    },
+  };
+}
+
 export class StudioService {
   readonly chatgpt: ChatGptAuth;
   readonly claude: ClaudeAccount;
+  readonly tts: TtsService;
+  #media: MediaHooks | null = null;
   readonly #options: StudioServiceOptions;
   readonly #store: StudioConfigStore;
   readonly #listeners = new Set<(state: StudioState) => void>();
@@ -85,6 +115,7 @@ export class StudioService {
       cwd: join(options.dataDir, "work", "claude-account"),
       log: options.log,
     });
+    this.tts = new TtsService(options.ttsPaths ?? defaultTtsPaths(options.dataDir, options.projectRoot ?? process.cwd()), options.env, options.log);
     this.chatgpt.onChange(() => this.#emit());
     this.claude.onChange(() => this.#emit());
   }
@@ -107,6 +138,31 @@ export class StudioService {
   async dispose(): Promise<void> {
     this.#listeners.clear();
     await this.claude.dispose();
+    await this.tts.dispose();
+  }
+
+  attachMedia(hooks: MediaHooks): void {
+    this.#media = hooks;
+  }
+
+  get speechMode(): "text" | "tts" {
+    return this.#config.presentation.speech;
+  }
+
+  #audioVoice(participantId: string, voice: VoiceConfig): AudioVoice {
+    return createAudioVoice({
+      clock: this.#options.clock,
+      synthesize: (text) => this.tts.synthesize(voice, text),
+      mediaNow: () => this.#media?.mediaNow() ?? 0,
+      onClip: (clip) => this.#media?.onClip(participantId, clip),
+      discard: (file) => void rm(file, { force: true }).catch(() => {}),
+      onError: (error, text) => this.#options.log(`voz de ${participantId} falhou (texto sem áudio: "${text.slice(0, 40)}…"): ${(error as Error).message}`),
+    });
+  }
+
+  /** Voz do apresentador (modo voz local); null no modo texto. */
+  hostVoice(): AudioVoice | null {
+    return this.speechMode === "tts" ? this.#audioVoice("host", this.#config.host.voice) : null;
   }
 
   get config(): StudioConfig {
@@ -121,35 +177,40 @@ export class StudioService {
     const { clock, random, env, log, dataDir } = this.#options;
     const voiceTiming = { ...voiceTimingForWpm(this.#config.presentation.wordsPerMinute), ...this.#options.simulatedTiming?.voice };
     const agents: Record<string, AiAgent> = {};
+    const tts = this.speechMode === "tts";
     for (const p of this.#config.participants) {
-      const voice = createSimulatedVoice({ clock, timing: voiceTiming });
+      const audio = tts ? this.#audioVoice(p.id, p.voice) : null;
+      const voice = audio ?? createSimulatedVoice({ clock, timing: voiceTiming });
+      const withPrefetch = (mind: Mind): Mind => (audio ? prefetching(mind, audio) : mind);
       if (p.provider === "claude-code") {
         agents[p.id] = {
           voice,
-          mind: createClaudeCodeMind({
+          mind: withPrefetch(createClaudeCodeMind({
             resolveExecutable: () => this.claude.executable(),
             ...(this.#options.claudePrefixArgs ? { prefixArgs: this.#options.claudePrefixArgs } : {}),
             model: p.model,
+            effort: p.effort || null,
             workRoot: join(dataDir, "work", p.id),
             env,
             log,
-          }),
+          })),
         };
       } else if (p.provider === "chatgpt-plan") {
         agents[p.id] = {
           voice,
-          mind: createChatGptPlanMind({
+          mind: withPrefetch(createChatGptPlanMind({
             auth: this.chatgpt,
             apiBase: this.chatgpt.apiBase,
             model: p.model,
+            effort: p.effort || null,
             log,
             ...(this.#options.fetch ? { fetch: this.#options.fetch } : {}),
-          }),
+          })),
         };
       } else {
         agents[p.id] = {
           voice,
-          mind: createSimulatedMind({ clock, random, ...(this.#options.simulatedTiming?.mind ? { timing: this.#options.simulatedTiming.mind } : {}) }),
+          mind: withPrefetch(createSimulatedMind({ clock, random, ...(this.#options.simulatedTiming?.mind ? { timing: this.#options.simulatedTiming.mind } : {}) })),
         };
       }
     }
@@ -159,8 +220,11 @@ export class StudioService {
   /** Problemas que impedem iniciar um episódio com participantes reais. */
   blockers(): string[] {
     const c = this.#config;
-    if (!usesRealProviders(c)) return [];
     const out: string[] = [];
+    if (c.presentation.speech === "tts" && !this.tts.available()) {
+      out.push("Voz local não instalada: falta o ambiente tools/venv-tts ou as vozes na pasta de dados (veja docs/guia-voz-local.md).");
+    }
+    if (!usesRealProviders(c)) return out;
     const forbidden = findForbiddenEnv(this.#options.env);
     if (forbidden.length > 0) {
       out.push(`Remova as variáveis de chave de API do ambiente (${forbidden.join(", ")}) e reinicie o PodcastIA.`);
@@ -178,10 +242,18 @@ export class StudioService {
       const s = this.chatgpt.state();
       if (s.connection !== "connected") out.push("Conecte sua conta ChatGPT (Continue with ChatGPT).");
       else if (!s.planUsageEnabled) out.push("Autorize o uso do plano ChatGPT ao conectar a conta.");
-      else if (this.#chatgptModels) {
+      else if (!this.#chatgptModels) out.push("A lista de modelos da conta ChatGPT não foi obtida. Use \"Atualizar modelos\".");
+      else {
         for (const p of c.participants) {
-          if (p.provider === "chatgpt-plan" && !this.#chatgptModels.some((m) => m.value === p.model)) {
-            out.push(`O modelo "${p.model}" não está disponível na sua conta ChatGPT.`);
+          if (p.provider !== "chatgpt-plan") continue;
+          const option = this.#chatgptModels.find((m) => m.value === p.model);
+          if (!option) out.push(`O modelo "${p.model}" não está disponível na sua conta ChatGPT.`);
+          else if (p.effort && !option.efforts?.includes(p.effort)) {
+            out.push(
+              option.efforts
+                ? `O catálogo da sua conta não lista o esforço "${p.effort}" para ${option.label} (disponíveis: ${option.efforts.join(", ") || "nenhum"}).`
+                : `O catálogo da sua conta não informa níveis de esforço para ${option.label}; use o padrão do fornecedor.`,
+            );
           }
         }
       }

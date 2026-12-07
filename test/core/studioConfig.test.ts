@@ -40,6 +40,38 @@ describe("configuração do estúdio", () => {
     }
   });
 
+  it("esforço de raciocínio: só níveis documentados por fornecedor; simulação não tem esforço", () => {
+    for (const effort of ["", "low", "medium", "high", "xhigh", "max"]) {
+      expect(parseEditableConfig(withParticipant(0, { provider: "claude-code", model: "sonnet", effort })).ok, effort).toBe(true);
+    }
+    for (const effort of ["minimal", "none", "extra", "--effort", "MEDIUM "]) {
+      const r = parseEditableConfig(withParticipant(0, { provider: "claude-code", model: "sonnet", effort }));
+      expect(r.ok, effort).toBe(false);
+    }
+    expect(parseEditableConfig(withParticipant(1, { provider: "chatgpt-plan", model: "m", effort: "xhigh" })).ok).toBe(true);
+    // ChatGPT: qualquer nível bem formado passa aqui; a disponibilidade é conferida no catálogo da conta.
+    expect(parseEditableConfig(withParticipant(1, { provider: "chatgpt-plan", model: "m", effort: "max" })).ok).toBe(true);
+    // "ultra" delega tarefas automaticamente (descrição do catálogo): recusado.
+    const ultra = parseEditableConfig(withParticipant(1, { provider: "chatgpt-plan", model: "m", effort: "ultra" }));
+    expect(ultra.ok).toBe(false);
+    if (!ultra.ok) expect(ultra.issues[0]?.message).toMatch(/delega/);
+    for (const effort of ["Extra High", "--x", "x".repeat(17)]) {
+      expect(parseEditableConfig(withParticipant(1, { provider: "chatgpt-plan", model: "m", effort })).ok, effort).toBe(false);
+    }
+    expect(parseEditableConfig(withParticipant(1, { provider: "simulated", effort: "low" })).ok).toBe(false);
+  });
+
+  it("configuração salva antes do esforço existir continua válida, com o padrão do fornecedor", () => {
+    const old = withParticipant(0, { provider: "claude-code", model: "sonnet" }) as unknown as { participants: Array<Record<string, unknown>> };
+    for (const p of old.participants) delete p.effort;
+    const { config, issues } = parseStoredConfig(old);
+    expect(issues).toEqual([]);
+    expect(config.participants.map((p) => p.effort)).toEqual(["", ""]);
+    expect(buildRoster(config)[0]).toMatchObject({ modelId: "sonnet", effort: null });
+    const withEffort = parseStoredConfig(withParticipant(0, { provider: "claude-code", model: "sonnet", effort: "medium" })).config;
+    expect(buildRoster(withEffort)[0]).toMatchObject({ effort: "medium" });
+  });
+
   it("valida nomes distintos, cores com contraste e limites", () => {
     expect(parseEditableConfig(withParticipant(1, { displayName: base.participants[0].displayName }))).toMatchObject({ ok: false });
     expect(parseEditableConfig(withParticipant(0, { accent: "#101010" }))).toMatchObject({ ok: false });

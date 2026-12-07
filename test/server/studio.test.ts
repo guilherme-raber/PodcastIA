@@ -108,8 +108,8 @@ function realConfig(port?: number) {
     ...editable,
     claudeCode: { command: claudeShim },
     participants: [
-      { ...editable.participants[0], provider: "claude-code", model: "sonnet", displayName: "Modelo A", providerLabel: "Anthropic" },
-      { ...editable.participants[1], provider: "chatgpt-plan", model: "modelo-teste-1", displayName: "Modelo B", providerLabel: "OpenAI" },
+      { ...editable.participants[0], provider: "claude-code", model: "sonnet", effort: "medium", displayName: "Modelo A", providerLabel: "Anthropic" },
+      { ...editable.participants[1], provider: "chatgpt-plan", model: "modelo-teste-1", effort: "xhigh", displayName: "Modelo B", providerLabel: "OpenAI" },
     ],
   };
 }
@@ -168,7 +168,16 @@ describe("estúdio de ponta a ponta (servidores falsos, nenhuma chamada externa)
     );
     const done = control.snapshot().recent.filter((u) => u.status === "completed");
     expect(done.find((u) => u.speakerId === "ai-1")).toMatchObject({ requestedModelId: "sonnet", effectiveModelId: "claude-modelo-teste-5-5" });
-    expect(done.find((u) => u.speakerId === "ai-2")).toMatchObject({ requestedModelId: "modelo-teste-1", effectiveModelId: "modelo-teste-1-2026-12-01" });
+    expect(done.find((u) => u.speakerId === "ai-2")).toMatchObject({
+      requestedModelId: "modelo-teste-1",
+      effectiveModelId: "modelo-teste-1-2026-12-01",
+      requestedEffort: "xhigh",
+      effectiveEffort: "xhigh",
+    });
+    expect(done.find((u) => u.speakerId === "ai-1")).toMatchObject({ requestedEffort: "medium", effectiveEffort: null });
+    expect(fake!.responseBodies[0]).toMatchObject({ reasoning: { effort: "xhigh" } });
+    const claudeArgs = (JSON.parse(await readFile(join(a.dataDir, "relatorio-claude.json"), "utf8")) as { args: string[] }).args;
+    expect(claudeArgs[claudeArgs.indexOf("--effort") + 1]).toBe("medium");
 
     // 6. Cota do ChatGPT esgotada: o episódio pausa com aviso; nenhuma troca de modelo.
     fake!.responsesMode = "quota";
@@ -191,11 +200,32 @@ describe("estúdio de ponta a ponta (servidores falsos, nenhuma chamada externa)
     const dir = join(a.dataDir, "episodes", episodes[0]!);
     const manifest = JSON.parse(await readFile(join(dir, "manifest.json"), "utf8"));
     expect(manifest.participants.map((p: { requestedModelId: string | null }) => p.requestedModelId)).toEqual(["sonnet", null, "modelo-teste-1"]);
+    expect(manifest.participants.map((p: { requestedEffort: string | null }) => p.requestedEffort)).toEqual(["medium", null, "xhigh"]);
     const events = (await readFile(join(dir, "events.jsonl"), "utf8")).trim().split("\n").map((l) => JSON.parse(l));
     expect(events.some((e) => e.type === "session.autoPause" && e.notice.kind === "quota")).toBe(true);
     expect(events.find((e) => e.type === "utterance.complete")?.utterance.effectiveModelId).toBeTruthy();
     expect(JSON.stringify(events)).not.toMatch(TOKEN_PATTERN);
   }, 90_000);
+
+  it("esforço fora do catálogo da conta bloqueia o início, sem trocar o valor em silêncio", async () => {
+    const a = await boot();
+    const control = await Client.connect(a.port, "control");
+    await loginChatGpt(a, control);
+    await control.command({ type: "safety.confirmCredits" });
+    const set = async (model: string, effort: string) => {
+      const config = realConfig();
+      config.participants[1] = { ...config.participants[1]!, model, effort };
+      expect(await control.command({ type: "config.update", config })).toMatchObject({ kind: "ack" });
+      await control.command({ type: "auth.refresh" });
+      await control.wait((m) => m.kind === "studio" && m.studio.config.participants[1].effort === effort && m.studio.models["chatgpt-plan"] !== null);
+      return control.studio().blockers.join(" ");
+    };
+    expect(await set("modelo-teste-1", "minimal")).toMatch(/não lista o esforço "minimal".*low, medium, high, xhigh/);
+    expect(await set("modelo-sem-niveis", "low")).toMatch(/não informa níveis de esforço/);
+    expect(await set("modelo-sem-niveis", "")).toBe("");
+    expect(await set("modelo-teste-1", "xhigh")).toBe("");
+    expect(control.studio().config.participants[1].effort).toBe("xhigh");
+  }, 30_000);
 
   it("variáveis de chave de API no ambiente bloqueiam participantes reais", async () => {
     const a = await boot({ OPENAI_API_KEY: "sk-teste" });

@@ -28,6 +28,8 @@ export interface ClaudeCodeMindOptions {
   /** Argumentos antes dos do PodcastIA (usado só em testes, com um executável falso). */
   readonly prefixArgs?: readonly string[];
   readonly model: string;
+  /** Nível de `--effort` (null = padrão do Claude Code para o modelo). */
+  readonly effort?: string | null;
   /** Pasta onde cada fala ganha um diretório temporário próprio. */
   readonly workRoot: string;
   readonly env: Readonly<Record<string, string | undefined>>;
@@ -36,8 +38,8 @@ export interface ClaudeCodeMindOptions {
   readonly idleTimeoutMs?: number;
 }
 
-export function claudeArgs(model: string, systemPromptFile: string): string[] {
-  return [
+export function claudeArgs(model: string, systemPromptFile: string, effort: string | null = null): string[] {
+  const args = [
     "-p",
     CLAUDE_QUERY,
     "--output-format",
@@ -59,6 +61,9 @@ export function claudeArgs(model: string, systemPromptFile: string): string[] {
     "--model",
     model,
   ];
+  // Flag documentada; a variável CLAUDE_CODE_EFFORT_LEVEL (que teria precedência) nunca chega ao processo.
+  if (effort) args.push("--effort", effort);
+  return args;
 }
 
 /** Classifica mensagens de erro do Claude Code (limites, autenticação, indisponibilidade). */
@@ -71,6 +76,37 @@ export function classifyClaudeFailure(text: string): ParticipantError {
     return new ParticipantError("auth", `O Claude Code não está autenticado com a assinatura. ${redact(text).slice(0, 200)}`);
   }
   return new ParticipantError("unavailable", `O Claude Code falhou. ${redact(text).slice(0, 200)}`);
+}
+
+/**
+ * Salvaguarda de créditos do lado do Claude. Não existe controle oficial para impedir créditos
+ * só para um app (o interruptor de "Usage credits" vale para a conta inteira), então o PodcastIA
+ * encerra a fala ao primeiro sinal documentado de que a assinatura acabou ou de que o uso pode
+ * passar para os créditos (`rate_limit_event`, SDKRateLimitEvent / RateLimitInfo):
+ * - `status: "rejected"` ou `errorCode: "credits_required"`: limite da assinatura atingido;
+ * - `isUsingOverage: true` ou `rateLimitType`/`rate_limit_type` = `"overage"`: uso em créditos;
+ * - `overageStatus`/`overage_status` diferente de `"rejected"`: créditos disponíveis na conta
+ *   (política do responsável: nenhum risco de cobrança, então o PodcastIA não fala com eles ligados);
+ * - `status: "allowed_warning"` com `overageEnabled: true`: perto do limite COM créditos ligados.
+ * Limitação: a documentação não diz se o evento chega antes ou depois da cobrança da requisição.
+ */
+export function creditRisk(info: Record<string, unknown>): string | null {
+  const status = info.status;
+  const type = info.rateLimitType ?? info.rate_limit_type;
+  const overage = info.overageStatus ?? info.overage_status;
+  if (status === "rejected" || info.errorCode === "credits_required") return "Limite de uso da assinatura Claude atingido.";
+  if (info.isUsingOverage === true || type === "overage") {
+    return "O Claude indicou uso de créditos adicionais (overage). Episódio pausado: o PodcastIA só usa a cota da assinatura.";
+  }
+  // Formato real observado (2026-12-07, CLI 2.1.339): com créditos desligados vem
+  // overageStatus "rejected" e overageDisabledReason. Qualquer outro valor = créditos disponíveis.
+  if (typeof overage === "string" && overage !== "rejected") {
+    return "A conta Claude está com créditos adicionais disponíveis. Episódio pausado: desligue os créditos (Settings › Usage) para usar o PodcastIA.";
+  }
+  if (status === "allowed_warning" && info.overageEnabled === true) {
+    return "Assinatura Claude perto do limite e créditos adicionais ligados na conta. Episódio pausado para não consumir créditos.";
+  }
+  return null;
 }
 
 type Item = { kind: "delta"; text: string } | { kind: "model"; id: string } | { kind: "fulltext"; text: string };
@@ -110,7 +146,7 @@ export function createClaudeCodeMind(options: ClaudeCodeMindOptions): Mind {
         await writeFile(promptFile, buildSystemPrompt(request), "utf8");
         if (request.signal.aborted) throw new AbortedError();
 
-        const proc = spawnExecutable(executable, [...(options.prefixArgs ?? []), ...claudeArgs(options.model, promptFile)], {
+        const proc = spawnExecutable(executable, [...(options.prefixArgs ?? []), ...claudeArgs(options.model, promptFile, options.effort ?? null)], {
           cwd,
           env: childEnv(options.env),
         });
@@ -173,12 +209,16 @@ export function createClaudeCodeMind(options: ClaudeCodeMindOptions): Mind {
               break;
             }
             case "rate_limit_event": {
-              const info = msg.rate_limit_info as Record<string, unknown> | undefined;
-              if (info?.status === "rejected" || info?.errorCode === "credits_required") {
+              const info = (msg.rate_limit_info as Record<string, unknown> | undefined) ?? {};
+              // Registro do formato real (sem segredos): valida a salvaguarda e mede a cota.
+              options.log(`Claude rate_limit_event: ${redact(JSON.stringify(info)).slice(0, 400)}`);
+              const risk = creditRisk(info);
+              if (risk) {
                 // Nunca compra créditos nem espera: pausa o episódio (ADR 0012).
-                stop(new ParticipantError("quota", "Limite de uso da assinatura Claude atingido.", toEpochMs(info.resetsAt)));
-              } else if (info?.status === "allowed_warning") {
-                options.log(`Claude: uso da assinatura perto do limite (${String(info.utilization ?? "?")}).`);
+                options.log(`Claude: ${risk} (${redact(JSON.stringify(info)).slice(0, 300)})`);
+                stop(new ParticipantError("quota", risk, toEpochMs(info.resetsAt ?? info.resets_at)));
+              } else if (info.status === "allowed_warning") {
+                options.log(`Claude: uso da assinatura perto do limite (${String(info.utilization ?? "?")}); créditos desligados na conta.`);
               }
               break;
             }

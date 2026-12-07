@@ -144,10 +144,92 @@ Achados **confirmados**:
 - conferir se a verificação da conta (`auth status`) e as falas usam a mesma configuração do CLI.
 
 
+## Incremento 2 — contas reais, esforço e salvaguarda de créditos (2026-12-07)
+
+Branch `feat/poc-1b-requisicoes-reais`. **Nenhuma requisição de inferência foi feita.** Só consultas de estado: `claude auth status` e o catálogo de modelos do ChatGPT.
+
+### Contas verificadas (etapa 1b.A)
+
+| Verificação | Resultado |
+| --- | --- |
+| Claude Code | 2.1.339; `authMethod: claude.ai`, `apiProvider: firstParty`, plano `pro`; num terminal limpo e pelo servidor |
+| ChatGPT | conectado, "Using ChatGPT plan" e uso do plano autorizado |
+| Ambiente do servidor | nenhuma variável proibida (`forbiddenEnv: []`). O servidor roda num terminal próprio: a sessão do app Claude tem `ANTHROPIC_BASE_URL` e não deve ser a mãe do processo |
+| Catálogo do ChatGPT | 8 modelos de exibição (`gpt-6.2-sol`, `gpt-6.2-astra`, `gpt-6.1-terra`, `gpt-6.1-sol`, `gpt-6-astra`, `gpt-6-sol`, `gpt-6-luna`, `gpt-5.6-luna`); **todos com `xhigh`** em `supported_reasoning_levels` |
+| Confirmação de créditos | estava registrada (22:08 UTC) sem a confirmação no chat; **foi desfeita** (`safety.clearCredits`). Os participantes estavam em simulação, então nada real teria sido disparado |
+
+### Esforço de raciocínio por participante
+
+- **Claude Code:**
+  - `--effort` com os níveis documentados (`low`, `medium`, `high`, `xhigh`, `max`);
+  - `CLAUDE_CODE_EFFORT_LEVEL`, que teria precedência, nunca chega ao processo (teste).
+- **ChatGPT:**
+  - `reasoning.effort` só com os níveis que o **catálogo da conta** informa para o modelo;
+  - um valor fora do catálogo bloqueia o início, com a lista disponível;
+  - `ultra` é recusado, porque o catálogo o descreve como "automatic task delegation".
+- Esforço solicitado e informado registrados em cada fala e no manifesto ("não informado" quando o fornecedor não diz).
+- Seletor no `/control` com as descrições do próprio catálogo.
+- Se a lista de modelos do ChatGPT não foi obtida, os participantes do ChatGPT ficam bloqueados (antes, a conferência era pulada).
+
+### Créditos
+
+- Estudo: [créditos por app](estudos/creditos-por-app.md).
+- **ChatGPT:** há bloqueio oficial por app, com o limite do PodcastIA abaixo de 100% em App limits.
+- **Claude:** não há bloqueio por app. Por isso foi criada a salvaguarda `creditRisk()`, que pausa o episódio ao primeiro `rate_limit_event` com `rejected`, `credits_required`, `overage`, ou `allowed_warning` com `overageEnabled: true`.
+- **A salvaguarda não está validada com saída real** e não garante custo zero.
+
+### Base de áudio local (preparação da PoC-2 a PoC-6, sem downloads)
+
+`src/core/audio/`:
+- `pcm.ts`: leitura e escrita de WAV (16, 24 e 32 bits, float 32, multicanal → mono);
+- `envelope.ts`: envelope RMS em dBFS, fonte das ondas reais;
+- `tracks.ts`: faixas por participante alinhadas ao início do episódio, corte com fade de 8 ms e mix com ganho único.
+
+Puro TypeScript, roda no navegador e no Node. Coberto por 11 testes.
+
+### Verificações
+
+`npm run typecheck` limpo; **152 testes em 17 arquivos passando**; build OK.
+
+## 1b.S — Primeiras requisições reais (2026-12-07)
+
+Autorizadas pelo responsável depois de desligar os créditos adicionais nas duas contas.
+
+**Verificação dos créditos antes de qualquer fala real:**
+- `claude -p /usage` (comando local, 0 turnos, custo 0) retornou "You are currently using your subscription to power your Claude Code usage", sem linha de créditos. A janela de 5 horas estava em 69%.
+- O ChatGPT não pôde ser conferido pelo navegador do app, porque não havia login. Vale a confirmação do responsável, e a cota do app esgotada já pausa o episódio.
+
+**Configuração:**
+- IA 1: `gpt-6-luna` com `xhigh`, exibido como "GPT-6 Luna · OpenAI";
+- IA 2: `sonnet` com `medium`, exibido como "Claude Sonnet 5.5 · Anthropic";
+- apresentador: "Claude Opus 5.5".
+
+**Duas rodadas curtas (tema neutro):**
+
+| Verificação | Resultado |
+| --- | --- |
+| Streaming do ChatGPT | ✅ Frases chegando em streaming; primeira frase a **4,0–4,7 s** do início da vez, com `xhigh` |
+| Esforço no ChatGPT | ✅ Aceito pelo plano; o próprio stream informa `reasoning.effort = "xhigh"`, registrado como **efetivo** |
+| Streaming do Claude | ✅ Primeira frase a **2,2–3,1 s**; modelo efetivo informado `claude-sonnet-5-5` |
+| Esforço no Claude | ⚠️ `--effort medium` aceito sem erro, mas o CLI não informa o esforço efetivo, que fica registrado como "não informado". Pela documentação, `medium` é o padrão do Sonnet 5.5 |
+| Interrupção | ✅ A fala do Claude foi interrompida no meio do stream. Ficou como `interrupted`, com o texto realmente apresentado ("Faz sentido, Luna, a manhã"); o processo foi encerrado e a pasta temporária apagada |
+| Registro de identidade | ✅ `manifest.json` com nomes, fornecedores, modelos e esforços solicitados. `events.jsonl` com modelo e esforço efetivos por fala |
+| `--setting-sources local` | ✅ Refeito corretamente: um `CLAUDE.md` canário gravado na pasta de dados **real** pedia uma palavra-código, e uma fala curta (`sonnet`, `--effort low`) não a usou. O canário foi removido. **Correção:** a primeira tentativa era inválida, porque o arquivo tinha ido para a pasta virtual do app Claude, invisível para o servidor (ver abaixo) |
+| Evento de limite real do Claude | `{"status":"allowed","rateLimitType":"five_hour","overageStatus":"rejected","overageDisabledReason":"org_level_disabled","isUsingOverage":false,…}`: **créditos desligados confirmados pelo próprio serviço** |
+| Salvaguarda de créditos | Ajustada ao formato real: pausa com `isUsingOverage: true`, com tipo `overage`, ou com `overageStatus` diferente de `rejected` (créditos disponíveis) |
+| Cota | Duas rodadas (5 falas reais) mais o uso desta sessão de desenvolvimento: a janela de 5 horas do Claude foi de 69% para 73%. O ChatGPT não envia cabeçalhos de uso (só `x-codex-turn-state`, que é opaco e não é registrado) |
+| Processos | Nenhum `claude.exe` do PodcastIA ficou aberto. Os que aparecem são do app Claude Desktop |
+
+**Observações:**
+- Nenhuma pausa por cota ou incompatibilidade ocorreu, e nenhum modelo nem nível foi trocado.
+- O reinício automático do modo `dev` (`--watch`) deixou um processo órfão na porta 5180 depois de duas edições seguidas. Para sessões reais, use o novo `npm run studio`, sem observação de arquivos.
+
+**Ambiente: virtualização do app Claude (MSIX).** Processos iniciados pelo shell desta sessão de desenvolvimento gravam `%LOCALAPPDATA%` numa pasta virtual (`…\Packages\AnthropicPBC.Claude_…\LocalCache\Local`). O servidor do PodcastIA, iniciado no terminal do painel, usa a pasta **real**. Ferramentas, canários e renders precisam ser criados pelo terminal do painel, ou copiados para a pasta real.
+
 ## Limitações e pontos em aberto
 
 - **Nenhuma integração real foi exercitada.** Todo o comportamento foi validado contra servidores e executáveis falsos, construídos a partir da documentação oficial. Diferenças de formato reais (campos de `claude auth status`, eventos exatos do stream, mensagens de limite) só aparecem no primeiro uso real.
-- **O Claude Code não está instalado nesta máquina.** "Conectar conta Claude" executa `claude auth login`. Se o CLI exigir um terminal interativo, a tela orienta a rodar `claude auth login` manualmente; isso não foi testado com o CLI real.
+- **Login do Claude Code:** foi feito pelo responsável no terminal (`claude auth login`). O botão "Conectar conta Claude" do painel não foi exercitado com o CLI real.
 - **Elegibilidade do ChatGPT plan usage** para uma conta Plus pessoal num app privado só se confirma no primeiro login real (`subscription_sharing_user_not_eligible`, se não for elegível). O recurso está em *preview*.
 - **Consumo de cota por minuto** continua desconhecido: será medido nas primeiras sessões reais.
 - **Interrupção no Claude Code** encerra o processo inteiro da fala (no Windows, `taskkill /T`). O texto já apresentado é preservado; o restante é descartado.

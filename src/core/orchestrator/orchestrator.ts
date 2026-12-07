@@ -289,7 +289,12 @@ export class Orchestrator {
         if (event.type === "addressee") {
           this.#dispatch({ type: "utterance.addressee", utteranceId, addressee: event.addressee });
         } else if (event.type === "meta") {
-          this.#dispatch({ type: "utterance.meta", utteranceId, effectiveModelId: event.effectiveModelId });
+          this.#dispatch({
+            type: "utterance.meta",
+            utteranceId,
+            effectiveModelId: event.effectiveModelId,
+            effectiveEffort: event.effectiveEffort ?? null,
+          });
         } else {
           const text = event.text.replace(/\s+/g, " ").trim();
           if (text.length === 0) continue;

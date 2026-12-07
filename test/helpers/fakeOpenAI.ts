@@ -161,7 +161,19 @@ export class FakeOpenAI {
         if (!this.#validAccess.has(bearer)) return json(401, { detail: "unauthorized" });
         return json(200, {
           models: [
-            { slug: "modelo-teste-1", display_name: "Modelo Teste 1", visibility: "list" },
+            {
+              slug: "modelo-teste-1",
+              display_name: "Modelo Teste 1",
+              visibility: "list",
+              default_reasoning_level: "medium",
+              supported_reasoning_levels: [
+                { effort: "low", description: "rápido" },
+                { effort: "medium", description: "equilibrado" },
+                { effort: "high", description: "profundo" },
+                { effort: "xhigh", description: "extra alto" },
+              ],
+            },
+            { slug: "modelo-sem-niveis", display_name: "Sem níveis", visibility: "list" },
             { slug: "modelo-oculto", display_name: "Oculto", visibility: "hidden" },
           ],
         });
@@ -208,7 +220,11 @@ export class FakeOpenAI {
     res.writeHead(200, { "Content-Type": "text/event-stream" });
     const send = (event: Record<string, unknown>) => res.write(`event: ${String(event.type)}\ndata: ${JSON.stringify(event)}\n\n`);
     const speech = this.responsesMode === "no-header" ? "Fala sem linha de destino. Segunda frase." : this.speech;
-    send({ type: "response.created", response: { id: "resp_1", model: this.effectiveModel, status: "in_progress" } });
+    const requested = (this.responseBodies.at(-1)?.reasoning as { effort?: string } | undefined)?.effort;
+    send({
+      type: "response.created",
+      response: { id: "resp_1", model: this.effectiveModel, status: "in_progress", reasoning: { effort: requested ?? "medium", summary: null } },
+    });
     // Divide a fala em pedaços pequenos, como um stream real.
     for (let i = 0; i < speech.length; i += 7) {
       send({ type: "response.output_text.delta", delta: speech.slice(i, i + 7) });

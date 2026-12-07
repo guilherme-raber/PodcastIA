@@ -1,6 +1,6 @@
 # Roadmap
 
-- **Atualizado em:** 2026-12-07 (marco "primeiro episódio experimental audiovisual")
+- **Atualizado em:** 2026-12-07 (contas verificadas, esforço configurável, estudo de créditos por app)
 - Cada etapa tem **critérios de aceitação definidos antes** de começar, termina com evidências registradas e só avança com a aprovação explícita do responsável pelo produto.
 - **Restrições permanentes:**
   - custo adicional US$ 0; nenhuma API paga, nenhum fallback pago, nenhuma compra automática de créditos;
@@ -15,17 +15,17 @@
 | --- | --- | --- |
 | ✅ PoC-0 | Dinâmica e visual com participantes simulados ([validação](poc-0-validacao.md)) | concluída |
 | ✅ PoC-1a | Estudo de viabilidade e [ADR 0012](adr/0012-acesso-aos-modelos.md) rev. 2 (assinaturas, custo zero) | aprovada |
-| **PoC-1b** | Conversa real em texto pelas assinaturas ([estado](poc-1b-status.md)) | incremento 1 pronto; revisão independente feita |
-| ↳ 1b.R | Revisão independente, correções, integração das branches, guia de contas | em andamento |
-| ↳ 1b.A | Contas reais conectadas, **sem nenhuma requisição de inferência** | aguarda o responsável |
-| ↳ 1b.S | Primeiras requisições reais e sessão curta em texto, com medições | aguarda a confirmação dos créditos desligados |
-| PoC-2 | Voz local em pt-BR: Piper × Kokoro, uma voz por participante | — |
-| PoC-3 | Reprodução do áudio e ondas sonoras derivadas do áudio real | — |
-| PoC-4 | Gravação por participante, pacote do episódio, persistência e *replay* | — |
-| PoC-5 | Transcrição com timestamps e legendas SRT/VTT sincronizadas | — |
-| PoC-6 | Render local com FFmpeg: MP4 1920×1080 sem OBS | — |
+| **PoC-1b** | Conversa real em texto pelas assinaturas ([estado](poc-1b-status.md)) | incrementos 1 e 2 prontos |
+| ↳ 1b.R | Revisão independente, correções, integração das branches, guia de contas | ✅ concluída (PRs #1–#3 na `main`) |
+| ↳ 1b.A | Contas reais conectadas, **sem nenhuma requisição de inferência** | ✅ contas verificadas; esforço configurável; salvaguarda de créditos |
+| ↳ 1b.S | Primeiras requisições reais e sessão curta em texto, com medições | ✅ teste de fumaça real: esforço, streaming, interrupção e identidade ([evidências](poc-1b-status.md)) |
+| PoC-2 | Voz local em pt-BR: Piper × Kokoro, uma voz por participante | ✅ técnica: motores instalados e verificados, RTF de 0,03 a 0,23, 3 vozes escolhidas ([estudo](estudos/poc-2-vozes.md)); falta a audição às cegas do responsável |
+| PoC-3 | Reprodução do áudio e ondas sonoras derivadas do áudio real | ◐ relógio de mídia no servidor (tempo ativo do episódio); texto no tempo do áudio; ondas reais no vídeo. Falta tocar o áudio no palco ao vivo |
+| PoC-4 | Gravação por participante, pacote do episódio, persistência e *replay* | ◐ clipes, cortes, 3 faixas de 48 kHz alinhadas e mix. Falta o *replay* no palco |
+| PoC-5 | Transcrição com timestamps e legendas SRT/VTT sincronizadas | ✅ transcript.json, SRT, VTT e ASS a partir dos clipes tocados (tempo por frase; palavra estimada) |
+| PoC-6 | Render local com FFmpeg: MP4 1920×1080 sem OBS | ✅ H.264 High + AAC 48 kHz; ensaio de 71 s renderizado em cerca de 11 s |
 | PoC-7 | Edição não destrutiva e re-render | — |
-| **Marco E1** | Primeiro episódio experimental audiovisual (5 min) | — |
+| **Marco E1** | Primeiro episódio experimental audiovisual (5 min) | ⏸️ ensaio simulado completo até o MP4 feito; episódio real aguarda a renovação da cota do Claude (janela de 5 h em 95%) |
 | Depois | Voz do apresentador humano (STT), Shorts 1080×1920, títulos e descrições, biblioteca de episódios | — |
 
 A ordem segue a dependência real: não há o que gravar sem voz, não há o que legendar sem gravação com tempo, e não há o que renderizar sem legendas e níveis de áudio. Cada etapa é pequena o bastante para ser revisada sozinha.
@@ -34,7 +34,7 @@ A ordem segue a dependência real: não há o que gravar sem voz, não há o que
 
 ## PoC-1b — Conversa real em texto
 
-### 1b.R — Revisão e preparação (em andamento)
+### 1b.R — Revisão e preparação (concluída)
 
 **Aceitação:**
 - revisão independente por subagentes de segurança/autenticação e de concorrência/streaming/sessões, com cada achado classificado (confirmado, plausível, descartado);
@@ -55,13 +55,20 @@ O responsável instala o Claude Code, faz os logins e confere as configurações
 
 ### 1b.S — Primeiras requisições reais
 
-**Pré-requisito:** a confirmação, no chat, de que os créditos adicionais estão desligados nas duas contas.
+**Pré-requisito:** a confirmação, no chat, de que nenhuma das contas usará créditos adicionais.
+- **ChatGPT:** limite do PodcastIA abaixo de 100% em App limits; é um bloqueio oficial e vale só para este app.
+- **Claude:** o interruptor de créditos vale para a conta toda, e não existe bloqueio só para o PodcastIA. Pelo estudo de [créditos por app](estudos/creditos-por-app.md), há duas opções:
+  - desligar os créditos durante as sessões do PodcastIA;
+  - aceitar o risco residual da salvaguarda de melhor esforço (`creditRisk`).
+- **Cota compartilhada:** o Claude Desktop e o PodcastIA dividem a mesma janela de 5 horas. As sessões reais devem começar com a janela renovada.
 
 1. **Teste de fumaça:** uma fala de cada IA com tema neutro.
    - Confere o formato real do stream, o modelo efetivo informado e o consumo de cota.
    - Ajusta os adaptadores se o formato real divergir das simulações.
-2. **Esforço de raciocínio configurável por participante**, somente com valores documentados pelo fornecedor para o modelo escolhido.
+2. **Esforço de raciocínio configurável por participante** (✅ implementado no incremento 2), somente com valores documentados pelo fornecedor para o modelo escolhido.
    - O valor solicitado entra no manifesto; um valor não suportado é recusado antes de iniciar, nunca trocado em silêncio.
+   - Falta confirmar no teste de fumaça que o ChatGPT aceita `reasoning.effort` pelo plano e que o `--effort` do Claude Code tem efeito.
+   - Falta também validar a salvaguarda de créditos com a saída real do `rate_limit_event`.
 3. **Sessão curta em texto** (10–15 min) com a rubrica editorial abaixo.
 
 **Aceitação:**

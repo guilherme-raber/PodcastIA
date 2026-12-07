@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ParticipantError, type MindEvent } from "../../src/core/participants/contracts.ts";
 import { ClaudeAccount } from "../../src/server/auth/claudeAccount.ts";
 import { silentLogger } from "../../src/server/log.ts";
-import { classifyClaudeFailure, createClaudeCodeMind } from "../../src/server/providers/claudeCodeMind.ts";
+import { classifyClaudeFailure, createClaudeCodeMind, creditRisk } from "../../src/server/providers/claudeCodeMind.ts";
 import { TEST_ROSTER } from "../helpers/roster.ts";
 
 const FAKE = join(import.meta.dirname, "../fixtures/fake-claude.mjs");
@@ -21,13 +21,20 @@ afterEach(async () => {
 });
 
 /** O PodcastIA recebe um ambiente com chaves de API: elas NÃO podem chegar ao processo. */
-const PARENT_ENV = { ...process.env, ANTHROPIC_API_KEY: "sk-ant-proibida", OPENAI_API_KEY: "sk-proibida" };
+const PARENT_ENV = {
+  ...process.env,
+  ANTHROPIC_API_KEY: "sk-ant-proibida",
+  OPENAI_API_KEY: "sk-proibida",
+  // Teria precedência sobre --effort; não pode chegar ao processo.
+  CLAUDE_CODE_EFFORT_LEVEL: "max",
+};
 
-function mind(scenario: string, idleTimeoutMs?: number) {
+function mind(scenario: string, idleTimeoutMs?: number, effort: string | null = null) {
   return createClaudeCodeMind({
     resolveExecutable: () => process.execPath,
     prefixArgs: [FAKE, report, scenario],
     model: "sonnet",
+    effort,
     workRoot: join(dir, "work"),
     env: PARENT_ENV,
     log: silentLogger,
@@ -36,10 +43,10 @@ function mind(scenario: string, idleTimeoutMs?: number) {
 }
 
 const self = TEST_ROSTER.find((p) => p.id === "ai-1")!;
-async function run(scenario: string, signal = new AbortController().signal, idleTimeoutMs?: number) {
+async function run(scenario: string, signal = new AbortController().signal, idleTimeoutMs?: number, effort: string | null = null) {
   const events: MindEvent[] = [];
   try {
-    for await (const e of mind(scenario, idleTimeoutMs).generate({
+    for await (const e of mind(scenario, idleTimeoutMs, effort).generate({
       self,
       roster: TEST_ROSTER,
       topic: "Tema",
@@ -74,12 +81,14 @@ describe("Claude Code CLI — processo isolado, sem ferramentas (executável fal
     expect(args).toContain("--include-partial-messages");
     expect(args).not.toContain("--console");
     expect(args).not.toContain("--bare");
+    expect(args).not.toContain("--effort"); // sem esforço configurado: padrão do Claude Code
     // A transcrição vai pela entrada padrão, como dados citados.
     expect(r.stdin).toContain("<transcricao>");
     expect(r.stdin).toContain("Bem-vindos.");
     // Nenhuma chave de API chega ao processo; o diretório de trabalho está vazio.
     expect(r.envKeys).not.toContain("ANTHROPIC_API_KEY");
     expect(r.envKeys).not.toContain("OPENAI_API_KEY");
+    expect(r.envKeys).not.toContain("CLAUDE_CODE_EFFORT_LEVEL");
     expect(r.cwdEntries).toEqual([]);
 
     expect(events).toContainEqual({ type: "meta", effectiveModelId: "claude-modelo-teste-5-5" });
@@ -92,10 +101,53 @@ describe("Claude Code CLI — processo isolado, sem ferramentas (executável fal
     expect(await readdir(join(dir, "work"))).toEqual([]);
   });
 
+  it("esforço configurado vai pela flag documentada --effort", async () => {
+    expect((await run("ok", new AbortController().signal, undefined, "medium")).error).toBeNull();
+    const { args } = JSON.parse(await readFile(report, "utf8")) as { args: string[] };
+    expect(args[args.indexOf("--effort") + 1]).toBe("medium");
+    expect(args.filter((a) => a === "--effort")).toHaveLength(1);
+  });
+
   it("cota rejeitada pausa com o horário de reinício, sem comprar créditos", async () => {
     const { error } = await run("quota");
     expect(error).toBeInstanceOf(ParticipantError);
     expect(error).toMatchObject({ kind: "quota", resetsAt: 1893456000 * 1000 });
+  });
+
+  it("sinal de créditos (overage) ou limite próximo com créditos ligados pausa antes de seguir", async () => {
+    for (const scenario of ["overage", "warning-credits-on"]) {
+      const { events, error } = await run(scenario);
+      expect(error, scenario).toBeInstanceOf(ParticipantError);
+      expect((error as ParticipantError).kind).toBe("quota");
+      expect((error as ParticipantError).message).toMatch(/créditos/);
+      expect(events.filter((e) => e.type === "segment"), scenario).toEqual([]);
+    }
+    // Limite próximo com créditos DESLIGADOS: segue (a conta recusará sozinha no limite).
+    expect((await run("warning-credits-off")).error).toBeNull();
+  });
+
+  it("classificação dos eventos de limite (nomes documentados em camelCase e snake_case)", () => {
+    expect(creditRisk({ status: "allowed" })).toBeNull();
+    expect(creditRisk({ status: "allowed_warning" })).toBeNull();
+    expect(creditRisk({ status: "allowed_warning", overageEnabled: false })).toBeNull();
+    expect(creditRisk({ status: "rejected" })).toMatch(/Limite/);
+    expect(creditRisk({ status: "allowed", errorCode: "credits_required" })).toMatch(/Limite/);
+    expect(creditRisk({ status: "allowed", rate_limit_type: "overage" })).toMatch(/créditos/);
+    expect(creditRisk({ status: "allowed_warning", overage_status: "allowed" })).toMatch(/créditos/);
+    expect(creditRisk({ status: "allowed", overageStatus: "allowed" })).toMatch(/créditos adicionais disponíveis/);
+    expect(creditRisk({ status: "allowed", isUsingOverage: true })).toMatch(/créditos/);
+    expect(creditRisk({ status: "allowed", overageStatus: "rejected" })).toBeNull();
+    // Evento real (CLI 2.1.339, conta Pro com créditos desligados): segue normalmente.
+    const real = {
+      status: "allowed",
+      resetsAt: 1796696400,
+      rateLimitType: "five_hour",
+      overageStatus: "rejected",
+      overageDisabledReason: "org_level_disabled",
+      isUsingOverage: false,
+      unifiedWindows: { five_hour: { utilization: 0.73, resetsAt: 1796696400, status: "allowed" } },
+    };
+    expect(creditRisk(real)).toBeNull();
   });
 
   it("limite informado no resultado e falta de login são classificados", async () => {

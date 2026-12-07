@@ -144,10 +144,57 @@ Achados **confirmados**:
 - conferir se a verificação da conta (`auth status`) e as falas usam a mesma configuração do CLI.
 
 
+## Incremento 2 — contas reais, esforço e salvaguarda de créditos (2026-12-07)
+
+Branch `feat/poc-1b-requisicoes-reais`. **Nenhuma requisição de inferência foi feita.** Só consultas de estado: `claude auth status` e o catálogo de modelos do ChatGPT.
+
+### Contas verificadas (etapa 1b.A)
+
+| Verificação | Resultado |
+| --- | --- |
+| Claude Code | 2.1.339; `authMethod: claude.ai`, `apiProvider: firstParty`, plano `pro`; num terminal limpo e pelo servidor |
+| ChatGPT | conectado, "Using ChatGPT plan" e uso do plano autorizado |
+| Ambiente do servidor | nenhuma variável proibida (`forbiddenEnv: []`). O servidor roda num terminal próprio: a sessão do app Claude tem `ANTHROPIC_BASE_URL` e não deve ser a mãe do processo |
+| Catálogo do ChatGPT | 8 modelos de exibição (`gpt-6.2-sol`, `gpt-6.2-astra`, `gpt-6.1-terra`, `gpt-6.1-sol`, `gpt-6-astra`, `gpt-6-sol`, `gpt-6-luna`, `gpt-5.6-luna`); **todos com `xhigh`** em `supported_reasoning_levels` |
+| Confirmação de créditos | estava registrada (22:08 UTC) sem a confirmação no chat; **foi desfeita** (`safety.clearCredits`). Os participantes estavam em simulação, então nada real teria sido disparado |
+
+### Esforço de raciocínio por participante
+
+- **Claude Code:**
+  - `--effort` com os níveis documentados (`low`, `medium`, `high`, `xhigh`, `max`);
+  - `CLAUDE_CODE_EFFORT_LEVEL`, que teria precedência, nunca chega ao processo (teste).
+- **ChatGPT:**
+  - `reasoning.effort` só com os níveis que o **catálogo da conta** informa para o modelo;
+  - um valor fora do catálogo bloqueia o início, com a lista disponível;
+  - `ultra` é recusado, porque o catálogo o descreve como "automatic task delegation".
+- Esforço solicitado e informado registrados em cada fala e no manifesto ("não informado" quando o fornecedor não diz).
+- Seletor no `/control` com as descrições do próprio catálogo.
+- Se a lista de modelos do ChatGPT não foi obtida, os participantes do ChatGPT ficam bloqueados (antes, a conferência era pulada).
+
+### Créditos
+
+- Estudo: [créditos por app](estudos/creditos-por-app.md).
+- **ChatGPT:** há bloqueio oficial por app, com o limite do PodcastIA abaixo de 100% em App limits.
+- **Claude:** não há bloqueio por app. Por isso foi criada a salvaguarda `creditRisk()`, que pausa o episódio ao primeiro `rate_limit_event` com `rejected`, `credits_required`, `overage`, ou `allowed_warning` com `overageEnabled: true`.
+- **A salvaguarda não está validada com saída real** e não garante custo zero.
+
+### Base de áudio local (preparação da PoC-2 a PoC-6, sem downloads)
+
+`src/core/audio/`:
+- `pcm.ts`: leitura e escrita de WAV (16, 24 e 32 bits, float 32, multicanal → mono);
+- `envelope.ts`: envelope RMS em dBFS, fonte das ondas reais;
+- `tracks.ts`: faixas por participante alinhadas ao início do episódio, corte com fade de 8 ms e mix com ganho único.
+
+Puro TypeScript, roda no navegador e no Node. Coberto por 11 testes.
+
+### Verificações
+
+`npm run typecheck` limpo; **152 testes em 17 arquivos passando**; build OK.
+
 ## Limitações e pontos em aberto
 
 - **Nenhuma integração real foi exercitada.** Todo o comportamento foi validado contra servidores e executáveis falsos, construídos a partir da documentação oficial. Diferenças de formato reais (campos de `claude auth status`, eventos exatos do stream, mensagens de limite) só aparecem no primeiro uso real.
-- **O Claude Code não está instalado nesta máquina.** "Conectar conta Claude" executa `claude auth login`. Se o CLI exigir um terminal interativo, a tela orienta a rodar `claude auth login` manualmente; isso não foi testado com o CLI real.
+- **Login do Claude Code:** foi feito pelo responsável no terminal (`claude auth login`). O botão "Conectar conta Claude" do painel não foi exercitado com o CLI real.
 - **Elegibilidade do ChatGPT plan usage** para uma conta Plus pessoal num app privado só se confirma no primeiro login real (`subscription_sharing_user_not_eligible`, se não for elegível). O recurso está em *preview*.
 - **Consumo de cota por minuto** continua desconhecido: será medido nas primeiras sessões reais.
 - **Interrupção no Claude Code** encerra o processo inteiro da fala (no Windows, `taskkill /T`). O texto já apresentado é preservado; o restante é descartado.

@@ -70,6 +70,8 @@ Fontes: [Manage extra usage](https://support.claude.com/en/articles/12429409-man
 
 Por que isso importa: os créditos valem também para o Claude Code. No modo não interativo (`claude -p`, usado pelo PodcastIA) não há uma pergunta antes de usá-los. O PodcastIA também bloqueia os modelos que podem cobrar créditos (`fable`, variantes `[1m]`), mas **a garantia principal é a opção desligada na conta**.
 
+**Não existe opção oficial para desligar os créditos só para o PodcastIA.** O interruptor vale para a conta inteira: Claude Desktop, claude.ai e Claude Code. Se você precisar mantê-los ligados para o Desktop, o PodcastIA tem uma salvaguarda de melhor esforço: pausa ao primeiro sinal de limite ou de créditos. Ela não garante custo zero, e os detalhes estão em [créditos por app](estudos/creditos-por-app.md). Lembre também que o Desktop e o PodcastIA dividem a mesma janela de 5 horas do Pro.
+
 ## 4. Conectar o ChatGPT Plus (Sign in with ChatGPT)
 
 Fontes: [ChatGPT plan usage for open-source and locally hosted apps](https://developers.openai.com/siwc/token-sharing-open-source), [Using your ChatGPT plan in other apps](https://help.openai.com/en/articles/20001542-using-your-chatgpt-plan-in-other-apps-and-sites).
@@ -88,7 +90,7 @@ O token fica cifrado com a proteção de dados do Windows (DPAPI) na pasta `%LOC
 Fontes: o artigo de ajuda do item 4 e [Using credits for flexible usage](https://help.openai.com/en/articles/12642688-using-credits-for-flexible-usage-in-chatgpt-pluspro).
 
 1. Abra [chatgpt.com › Settings › Usage](https://chatgpt.com/settings/usage).
-2. Em **App limits › Manage limits**, confira que o PodcastIA (ou "outros apps") **não pode usar créditos**. Segundo a documentação, isso vem desligado por padrão para apps de terceiros.
+2. Em **App limits**, encontre o PodcastIA e, em **Manage limits**, ajuste o limite para **menos de 100%** (por exemplo, 90%). Pela documentação, só um app com 100% pode usar créditos quando a cota acaba. Esse ajuste vale **só para o PodcastIA**: o ChatGPT e os outros apps continuam como estão.
 3. Confira também que a **recarga automática de créditos** (*auto-reload*) está desligada, se existir na sua conta. A documentação não descreve como desligá-la; se não encontrar a opção, me diga o que aparece na tela.
 
 Observação: no Plus, a janela de uso de 5 horas é **compartilhada** entre todos os apps que usam o seu plano. O ChatGPT Work e o Codex usam a mesma cota. Uma sessão do PodcastIA reduz o que sobra para eles, e vice-versa.

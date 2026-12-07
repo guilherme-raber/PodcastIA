@@ -1,0 +1,13 @@
+{
+  // Navegador + core. Sem tipos do Node: garante que src/core e src/web não dependem do Node.
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "types": [],
+    "noEmit": true
+  },
+  "include": ["src/core/**/*.ts", "src/web/**/*.ts"]
+}

@@ -1,0 +1,15 @@
+{
+  // Servidor + core. Sem lib "DOM": garante que src/core e src/server não dependem do navegador.
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2023"],
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "types": ["node"],
+    "rootDir": "src",
+    "outDir": "dist/node",
+    "rewriteRelativeImportExtensions": true,
+    "sourceMap": true
+  },
+  "include": ["src/core/**/*.ts", "src/server/**/*.ts"]
+}

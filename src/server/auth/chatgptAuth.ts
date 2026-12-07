@@ -92,6 +92,13 @@ export class ChatGptAuth {
   #discovery: Discovery | null = null;
   #state: ChatGptAccountState = { connection: "disconnected", email: null, planUsageEnabled: false, message: null };
   #refreshing: Promise<TokenRecord> | null = null;
+  /**
+   * Geração das credenciais: muda a cada desconexão/limpeza e a cada login concluído.
+   * Uma renovação iniciada numa geração anterior descarta o resultado em vez de gravá-lo.
+   */
+  #epoch = 0;
+  /** Fila das operações no cofre, para gravações e remoções chegarem ao disco na ordem em que foram pedidas. */
+  #secretOps: Promise<void> = Promise.resolve();
 
   constructor(options: ChatGptAuthOptions) {
     this.#dataDir = options.dataDir;
@@ -178,12 +185,17 @@ export class ChatGptAuth {
   /** Trata o retorno do navegador. Nunca lança: devolve uma mensagem para a página de retorno. */
   async handleCallback(query: URLSearchParams): Promise<{ ok: boolean; message: string }> {
     const pending = this.#pending;
+    // State ausente ou diferente: qualquer página pode chamar /auth/callback, então isso não pode
+    // cancelar o login verdadeiro em andamento nem mudar o estado da conexão.
+    if (!pending || query.get("state") !== pending.state) {
+      return { ok: false, message: "Retorno de login inesperado ou expirado." };
+    }
+    // State confere: consome o login pendente já, para um retorno duplicado não trocar o código de novo.
+    this.#pending = null;
     const failWith = (message: string) => {
-      this.#pending = null;
       this.#set({ connection: this.#tokens ? "connected" : "error", message });
       return { ok: false, message };
     };
-    if (!pending || query.get("state") !== pending.state) return failWith("Retorno de login inesperado ou expirado.");
     if (this.#now() - pending.createdAt > PENDING_TTL_MS) return failWith("O login expirou. Tente de novo.");
     const error = query.get("error");
     if (error) {
@@ -228,8 +240,10 @@ export class ChatGptAuth {
       const email = typeof claims.email === "string" ? claims.email : null;
       this.#registration = { clientId, subject, email };
       await this.#writeJson("chatgpt-registration.json", this.#registration);
-      await this.#saveTokens(record);
-      this.#pending = null;
+      // Nova geração: renovações em andamento da sessão anterior não podem sobrescrever estes tokens.
+      const epoch = ++this.#epoch;
+      this.#refreshing = null;
+      await this.#saveTokens(record, epoch);
       const planUsageEnabled = record.scopes.includes(PLAN_SCOPE);
       this.#set({
         connection: "connected",
@@ -256,11 +270,17 @@ export class ChatGptAuth {
     const expiring = tokens.expiresAt - now < REFRESH_MARGIN_MS;
     const allowed = tokens.earliestRefreshAt === null || now >= tokens.earliestRefreshAt || tokens.expiresAt <= now;
     if (!expiring || !allowed) return tokens.accessToken;
-    this.#refreshing ??= this.#refresh().finally(() => (this.#refreshing = null));
+    if (!this.#refreshing) {
+      const refreshing: Promise<TokenRecord> = this.#refresh().finally(() => {
+        if (this.#refreshing === refreshing) this.#refreshing = null;
+      });
+      this.#refreshing = refreshing;
+    }
     return (await this.#refreshing).accessToken;
   }
 
   async #refresh(): Promise<TokenRecord> {
+    const epoch = this.#epoch;
     const tokens = this.#tokens;
     const registration = this.#registration;
     if (!tokens?.refreshToken || !registration) {
@@ -276,14 +296,22 @@ export class ChatGptAuth {
         resource: this.#endpoints.apiBase,
       });
     } catch (error) {
+      if (epoch !== this.#epoch) throw staleSession();
       if (error instanceof TokenEndpointError && error.unusableRefresh) {
         await this.#clearTokens("A sessão do ChatGPT foi encerrada. Conecte a conta novamente.");
         throw new ParticipantError("auth", "A sessão do ChatGPT foi encerrada. Conecte a conta novamente.");
       }
       throw new ParticipantError("unavailable", `Não foi possível renovar a sessão do ChatGPT: ${(error as Error).message}`);
     }
+    // Desconexão ou novo login durante a renovação: o resultado é descartado, nunca gravado.
+    if (epoch !== this.#epoch) throw staleSession();
     const record = this.#toRecord(response, tokens.refreshToken);
-    await this.#saveTokens(record);
+    try {
+      await this.#saveTokens(record, epoch);
+    } catch (error) {
+      if (error instanceof ParticipantError) throw error;
+      throw new ParticipantError("unavailable", `Não foi possível guardar a sessão renovada do ChatGPT: ${(error as Error).message}`);
+    }
     return record;
   }
 
@@ -291,6 +319,10 @@ export class ChatGptAuth {
   async disconnect(): Promise<{ revoked: boolean }> {
     const tokens = this.#tokens;
     const registration = this.#registration;
+    // Invalida já qualquer renovação em andamento e impede novas durante a revogação.
+    this.#epoch++;
+    this.#tokens = null;
+    this.#refreshing = null;
     let revoked = !tokens?.refreshToken;
     if (tokens?.refreshToken && registration) {
       try {
@@ -336,15 +368,32 @@ export class ChatGptAuth {
   }
 
   async #clearTokens(message: string | null): Promise<void> {
+    this.#epoch++;
     this.#tokens = null;
-    await this.#secrets.delete(SECRET_NAME);
+    this.#refreshing = null;
+    await this.#queueSecret(() => this.#secrets.delete(SECRET_NAME));
     // O registro (client_id e identidade) é mantido para um próximo login, como pede a documentação.
     this.#set({ connection: "disconnected", planUsageEnabled: false, message });
   }
 
-  async #saveTokens(record: TokenRecord): Promise<void> {
+  /**
+   * Grava no cofre PRIMEIRO e só então atualiza a memória: se o cofre falhar, a memória
+   * não fica à frente do disco. Se a geração mudar no caminho, nada é gravado nem adotado.
+   */
+  async #saveTokens(record: TokenRecord, epoch: number): Promise<void> {
+    await this.#queueSecret(async () => {
+      if (epoch !== this.#epoch) throw staleSession();
+      await this.#secrets.set(SECRET_NAME, JSON.stringify(record));
+    });
+    // Se a geração mudou durante a gravação, a limpeza/novo login já está na fila depois desta escrita.
+    if (epoch !== this.#epoch) throw staleSession();
     this.#tokens = record;
-    await this.#secrets.set(SECRET_NAME, JSON.stringify(record));
+  }
+
+  #queueSecret(op: () => Promise<void>): Promise<void> {
+    const run = this.#secretOps.then(op);
+    this.#secretOps = run.catch(() => {});
+    return run;
   }
 
   #toRecord(response: Record<string, unknown>, previousRefresh: string | null = null): TokenRecord {
@@ -386,6 +435,11 @@ export class ChatGptAuth {
     if (!res.ok) throw new Error(`Descoberta OpenID indisponível (HTTP ${res.status}).`);
     const doc = (await res.json()) as Record<string, unknown>;
     if (typeof doc.issuer !== "string" || typeof doc.jwks_uri !== "string") throw new Error("Descoberta OpenID inválida.");
+    // O emissor anunciado precisa ser o próprio servidor de autorização (OpenID Connect Discovery, seção 4.3).
+    const trim = (url: string) => url.replace(/\/+$/, "");
+    if (trim(doc.issuer) !== trim(this.#endpoints.authBase)) {
+      throw new Error("Descoberta OpenID com emissor diferente do servidor de autorização.");
+    }
     this.#discovery = {
       issuer: doc.issuer,
       jwksUri: doc.jwks_uri,
@@ -420,6 +474,10 @@ export class ChatGptAuth {
   async #writeJson(name: string, value: unknown): Promise<void> {
     await writeFileAtomic(join(this.#dataDir, name), `${JSON.stringify(value, null, 2)}\n`);
   }
+}
+
+function staleSession(): ParticipantError {
+  return new ParticipantError("auth", "A conta ChatGPT foi desconectada ou reconectada durante a renovação. Tente de novo.");
 }
 
 class TokenEndpointError extends Error {

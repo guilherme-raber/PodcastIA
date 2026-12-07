@@ -1,7 +1,13 @@
 import { createPublicKey, verify } from "node:crypto";
 
 /** Chave pública no formato JWK (subconjunto usado aqui). */
-export type Jwk = Record<string, unknown> & { readonly kid?: string; readonly alg?: string };
+export type Jwk = Record<string, unknown> & {
+  readonly kid?: string;
+  readonly alg?: string;
+  readonly kty?: string;
+  readonly crv?: string;
+  readonly use?: string;
+};
 
 /** Verificação de JWT (ID token do OpenID Connect) com as chaves públicas publicadas (JWKS). */
 
@@ -29,16 +35,30 @@ export function verifyIdToken(token: string, keys: readonly Jwk[], expect: JwtEx
   const payload = b64urlJson(p);
 
   const alg = header.alg;
-  const candidates = keys.filter((k) => (header.kid === undefined || k.kid === header.kid) && (!k.alg || k.alg === alg));
+  if (alg !== "RS256" && alg !== "ES256") throw new Error("Algoritmo do ID token não suportado.");
+  // Só chaves de assinatura cujo tipo (e curva) correspondem ao algoritmo do cabeçalho.
+  const keyFits = (k: Jwk) =>
+    alg === "RS256" ? k.kty === "RSA" : k.kty === "EC" && k.crv === "P-256";
+  const candidates = keys.filter(
+    (k) =>
+      (header.kid === undefined || k.kid === header.kid) &&
+      (!k.alg || k.alg === alg) &&
+      (k.use === undefined || k.use === "sig") &&
+      keyFits(k),
+  );
   if (candidates.length === 0) throw new Error("Chave do ID token não encontrada no JWKS.");
 
   const data = Buffer.from(`${h}.${p}`);
   const signature = Buffer.from(s, "base64url");
   const valid = candidates.some((jwk) => {
-    const key = createPublicKey({ key: jwk, format: "jwk" } as Parameters<typeof createPublicKey>[0]);
-    if (alg === "RS256") return verify("sha256", data, key, signature);
-    if (alg === "ES256") return verify("sha256", data, { key, dsaEncoding: "ieee-p1363" }, signature);
-    return false;
+    // Uma chave malformada no JWKS não pode impedir a verificação com as demais.
+    try {
+      const key = createPublicKey({ key: jwk, format: "jwk" } as Parameters<typeof createPublicKey>[0]);
+      if (alg === "RS256") return verify("sha256", data, key, signature);
+      return verify("sha256", data, { key, dsaEncoding: "ieee-p1363" }, signature);
+    } catch {
+      return false;
+    }
   });
   if (!valid) throw new Error("Assinatura do ID token inválida.");
 

@@ -76,25 +76,60 @@ function dpapiScript(operation: "Protect" | "Unprotect"): string {
   ].join("; ");
 }
 
-/** Executa o PowerShell do Windows com o dado pela entrada padrão (nunca na linha de comando). */
-function runPowerShell(script: string, inputB64: string): Promise<string> {
+const DPAPI_TIMEOUT_MS = 15_000;
+
+/**
+ * Caminho absoluto do Windows PowerShell do sistema. Nome solto ("powershell.exe") seria
+ * procurado no PATH, onde um executável plantado poderia receber os segredos.
+ */
+export function powershellPath(env: Readonly<Record<string, string | undefined>> = process.env): string {
+  const root = env.SystemRoot ?? env.SYSTEMROOT;
+  const systemRoot = root && /^[A-Za-z]:\\/.test(root) ? root.replace(/\\+$/, "") : "C:\\Windows";
+  return `${systemRoot}\\System32\\WindowsPowerShell\\v1.0\\powershell.exe`;
+}
+
+/**
+ * Executa um processo auxiliar com o dado pela entrada padrão (nunca na linha de comando),
+ * com tempo-limite: se travar, o processo é encerrado e a promessa rejeitada.
+ */
+export function runWithInput(command: string, args: readonly string[], input: string, timeoutMs: number): Promise<string> {
   return new Promise((resolve, reject) => {
-    const child = spawn(
-      "powershell.exe",
-      ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script],
-      { stdio: ["pipe", "pipe", "pipe"], windowsHide: true },
-    );
+    const child = spawn(command, [...args], { stdio: ["pipe", "pipe", "pipe"], windowsHide: true });
     let out = "";
     let err = "";
+    let settled = false;
+    const finish = (fn: () => void) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      fn();
+    };
+    const timer = setTimeout(() => {
+      child.kill();
+      finish(() => reject(new Error(`DPAPI não respondeu dentro do tempo-limite (${Math.round(timeoutMs / 1000)} s).`)));
+    }, timeoutMs);
     child.stdout.setEncoding("utf8").on("data", (d: string) => (out += d));
     child.stderr.setEncoding("utf8").on("data", (d: string) => (err += d));
-    child.on("error", reject);
+    child.stdin.on("error", () => {}); // processo encerrado antes de ler a entrada: tratado em "close"
+    child.on("error", (error) => finish(() => reject(error)));
     child.on("close", (code) => {
-      if (code === 0) resolve(out.trim());
-      else reject(new Error(`DPAPI falhou (código ${code}): ${err.trim().slice(0, 200)}`));
+      finish(() => {
+        if (code === 0) resolve(out.trim());
+        else reject(new Error(`DPAPI falhou (código ${code}): ${err.trim().slice(0, 200)}`));
+      });
     });
-    child.stdin.end(inputB64);
+    child.stdin.end(input);
   });
+}
+
+/** Executa o PowerShell do Windows com o dado pela entrada padrão (nunca na linha de comando). */
+function runPowerShell(script: string, inputB64: string): Promise<string> {
+  return runWithInput(
+    powershellPath(),
+    ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script],
+    inputB64,
+    DPAPI_TIMEOUT_MS,
+  );
 }
 
 export class DpapiSecretStore implements SecretStore {

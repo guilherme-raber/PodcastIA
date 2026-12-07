@@ -92,7 +92,26 @@ export function contrastRatio(a: string, b: string): number {
 }
 
 const HEX = /^#[0-9a-fA-F]{6}$/;
-const MODEL_ID = /^[A-Za-z0-9._:\-[\]]+$/;
+/** Não pode começar com "-": o ID vai como argumento do CLI e seria lido como opção. */
+const MODEL_ID = /^[A-Za-z0-9._:[\]][A-Za-z0-9._:\-[\]]*$/;
+
+/** Nomes aceitos para o executável do Claude Code (comparação sem diferenciar maiúsculas). */
+const CLAUDE_COMMAND_NAMES = ["claude", "claude.exe", "claude.cmd"];
+
+/**
+ * Aceita só o nome do CLI (procurado no PATH) ou um caminho absoluto LOCAL até ele:
+ * letra de unidade no Windows (`C:\…` ou `C:/…`) ou "/" no POSIX. Caminhos de rede (UNC),
+ * relativos e qualquer outro executável são recusados.
+ */
+export function isAllowedClaudeCommand(command: string): boolean {
+  if (/[\r\n"]/.test(command) || command.length > LIMITS.command) return false;
+  if (CLAUDE_COMMAND_NAMES.includes(command.toLowerCase())) return true;
+  if (/^[\\/]{2}/.test(command)) return false; // UNC: \\servidor\… ou //servidor/…
+  const absolute = /^[A-Za-z]:[\\/]/.test(command) || command.startsWith("/");
+  if (!absolute) return false;
+  const base = command.split(/[\\/]/).pop() ?? "";
+  return CLAUDE_COMMAND_NAMES.includes(base.toLowerCase());
+}
 
 function isRecord(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v);
@@ -172,8 +191,13 @@ export function parseEditableConfig(
 
   const cc = isRecord(raw.claudeCode) ? raw.claudeCode : {};
   const command = text(cc.command) ?? "";
-  if (!command || command.length > LIMITS.command || /[\r\n"]/.test(command)) {
+  if (!command) {
     add("claudeCode.command", "Informe o comando ou o caminho do Claude Code.");
+  } else if (!isAllowedClaudeCommand(command)) {
+    add(
+      "claudeCode.command",
+      'Use "claude" (procurado no PATH) ou o caminho completo e local até claude, claude.exe ou claude.cmd (ex.: C:\\Users\\voce\\.local\\bin\\claude.exe). Caminhos de rede e relativos não são aceitos.',
+    );
   }
 
   if (issues.length > 0) return { ok: false, issues };

@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -28,9 +28,16 @@ afterEach(async () => {
   for (const d of temps.splice(0)) await rm(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 });
 
+/** Atalho "claude" (exigido pela validação do comando) que executa o Node com o CLI falso. */
+let claudeShim = "";
+
 async function boot(env: Record<string, string> = {}) {
   const dataDir = await mkdtemp(join(tmpdir(), "podcastia-studio-"));
   temps.push(dataDir);
+  const win = process.platform === "win32";
+  claudeShim = join(dataDir, win ? "claude.cmd" : "claude");
+  const shim = win ? `@"${process.execPath}" %*\r\n` : `#!/bin/sh\nexec "${process.execPath}" "$@"\n`;
+  await writeFile(claudeShim, shim, { mode: 0o755 });
   fake = new FakeOpenAI();
   await fake.start();
   app = await startApp({
@@ -99,7 +106,7 @@ function realConfig(port?: number) {
   void port;
   return {
     ...editable,
-    claudeCode: { command: process.execPath },
+    claudeCode: { command: claudeShim },
     participants: [
       { ...editable.participants[0], provider: "claude-code", model: "sonnet", displayName: "Modelo A", providerLabel: "Anthropic" },
       { ...editable.participants[1], provider: "chatgpt-plan", model: "modelo-teste-1", displayName: "Modelo B", providerLabel: "OpenAI" },

@@ -36,6 +36,9 @@ export class FakeOpenAI {
   responsesMode: ResponsesMode = "ok";
   speech = ">> todos\nPrimeira frase da resposta. Segunda frase, com vírgula. Terceira frase!";
   effectiveModel = "modelo-teste-1-2026-12-01";
+  /** Emissor anunciado na descoberta e usado no ID token (padrão: a própria base). */
+  issuer: string | null = null;
+  #refreshGate: { arrived: () => void; released: Promise<void> } | null = null;
 
   // Registros para asserções.
   readonly tokenRequests: Array<Record<string, string>> = [];
@@ -63,6 +66,19 @@ export class FakeOpenAI {
 
   get endpoints() {
     return { authBase: this.base, apiBase: `${this.base}/v1` };
+  }
+
+  /**
+   * Segura a próxima renovação (grant refresh_token) até `release()`.
+   * `arrived` resolve quando a requisição chega ao endpoint de token.
+   */
+  blockNextRefresh(): { arrived: Promise<void>; release: () => void } {
+    let arrived!: () => void;
+    let release!: () => void;
+    const arrivedP = new Promise<void>((r) => (arrived = r));
+    const released = new Promise<void>((r) => (release = r));
+    this.#refreshGate = { arrived, released };
+    return { arrived: arrivedP, release };
   }
 
   /** Emula a etapa do navegador: valida a autorização e devolve a URL de retorno com o código. */
@@ -101,7 +117,7 @@ export class FakeOpenAI {
 
     switch (`${req.method} ${url.pathname}`) {
       case "GET /.well-known/openid-configuration":
-        return json(200, { issuer: this.base, jwks_uri: `${this.base}/jwks`, revocation_endpoint: `${this.base}/revoke` });
+        return json(200, { issuer: this.issuer ?? this.base, jwks_uri: `${this.base}/jwks`, revocation_endpoint: `${this.base}/revoke` });
       case "GET /jwks":
         return json(200, { keys: [this.#jwk] });
       case "GET /api/accounts/authorize": {
@@ -122,7 +138,15 @@ export class FakeOpenAI {
           const owner = this.#validRefresh.get(form.refresh_token ?? "");
           if (this.refreshFails || !owner || owner !== form.client_id) return json(400, { error: "invalid_grant" });
           this.#validRefresh.delete(form.refresh_token ?? "");
-          return json(200, this.#issue(owner, null));
+          const issued = this.#issue(owner, null);
+          // Renovação já aceita pelo servidor, mas com a resposta atrasada (rede lenta).
+          const gate = this.#refreshGate;
+          if (gate) {
+            this.#refreshGate = null;
+            gate.arrived();
+            await gate.released;
+          }
+          return json(200, issued);
         }
         return json(400, { error: "unsupported_grant_type" });
       }
@@ -163,7 +187,7 @@ export class FakeOpenAI {
       scope: this.grantedScope,
     };
     if (nonce !== null) {
-      out.id_token = this.idToken({ iss: this.base, aud: clientId, sub: "usuario-123", email: "pessoa@exemplo.com", nonce, iat: now, exp: now + 3600 });
+      out.id_token = this.idToken({ iss: this.issuer ?? this.base, aud: clientId, sub: "usuario-123", email: "pessoa@exemplo.com", nonce, iat: now, exp: now + 3600 });
     }
     return out;
   }

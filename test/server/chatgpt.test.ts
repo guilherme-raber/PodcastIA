@@ -141,6 +141,75 @@ describe("Sign in with ChatGPT — login oficial (servidor falso)", () => {
     expect(await secrets.get("chatgpt-tokens")).toBeNull();
   });
 
+  it("desconectar durante uma renovação em andamento não ressuscita os tokens", async () => {
+    const auth = newAuth();
+    await connect(auth);
+    now += 3600_000 - 60_000;
+    const gate = fake.blockNextRefresh();
+    const pending = auth.getAccessToken();
+    pending.catch(() => {}); // evita rejeição não tratada antes do expect
+    await gate.arrived;
+    await auth.disconnect();
+    gate.release();
+    await expect(pending).rejects.toMatchObject({ kind: "auth" });
+    await expect(auth.getAccessToken()).rejects.toMatchObject({ kind: "auth" });
+    expect(await secrets.get("chatgpt-tokens")).toBeNull();
+    expect(auth.state().connection).toBe("disconnected");
+  });
+
+  it("falha ao gravar no cofre não deixa a memória à frente do disco", async () => {
+    const auth = newAuth();
+    await connect(auth);
+    const onDisk = await secrets.get("chatgpt-tokens");
+    now += 3600_000 - 60_000;
+    const originalSet = secrets.set.bind(secrets);
+    secrets.set = async () => {
+      throw new Error("DPAPI indisponível");
+    };
+    await expect(auth.getAccessToken()).rejects.toThrow();
+    secrets.set = originalSet;
+    expect(await secrets.get("chatgpt-tokens")).toBe(onDisk);
+    // Na memória não pode haver um token que o disco não tem.
+    const second = await auth.getAccessToken().then(
+      (t) => t,
+      () => null,
+    );
+    if (second !== null) expect(await secrets.get("chatgpt-tokens")).toContain(second);
+  });
+
+  it("retorno com state errado não cancela o login verdadeiro em andamento", async () => {
+    const auth = newAuth();
+    await auth.init();
+    const back = new URL(fake.authorize(await auth.begin(REDIRECT)));
+    const forged = new URLSearchParams({ state: "x", error: "access_denied" });
+    expect((await auth.handleCallback(forged)).ok).toBe(false);
+    expect((await auth.handleCallback(new URLSearchParams())).ok).toBe(false);
+    expect(auth.state().connection).toBe("connecting");
+    expect((await auth.handleCallback(back.searchParams)).ok).toBe(true);
+  });
+
+  it("retornos duplicados: só um troca o código", async () => {
+    const auth = newAuth();
+    await auth.init();
+    const back = new URL(fake.authorize(await auth.begin(REDIRECT)));
+    const results = await Promise.all([auth.handleCallback(back.searchParams), auth.handleCallback(back.searchParams)]);
+    expect(results.filter((r) => r.ok)).toHaveLength(1);
+    expect(fake.tokenRequests.filter((r) => r.grant_type === "authorization_code")).toHaveLength(1);
+    expect(auth.state().connection).toBe("connected");
+  });
+
+  it("descoberta com emissor diferente do servidor de autorização é rejeitada", async () => {
+    fake.issuer = "https://emissor-falso.exemplo";
+    const result = await connect(newAuth());
+    expect(result.ok).toBe(false);
+    expect(result.message).toMatch(/emissor/i);
+  });
+
+  it("emissor com barra final equivalente é aceito", async () => {
+    fake.issuer = `${fake.base}/`;
+    expect((await connect(newAuth())).ok).toBe(true);
+  });
+
   it("lista só os modelos de exibição da conta", async () => {
     const auth = newAuth();
     await connect(auth);

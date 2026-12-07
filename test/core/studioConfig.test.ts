@@ -52,6 +52,45 @@ describe("configuração do estúdio", () => {
     expect(parseEditableConfig(null)).toMatchObject({ ok: false });
   });
 
+  it("comando do Claude Code: só o nome do CLI ou um caminho absoluto local até ele", () => {
+    const cmd = (command: string) => parseEditableConfig({ ...base, claudeCode: { command } }).ok;
+    for (const ok of [
+      "claude",
+      "claude.exe",
+      "claude.cmd",
+      "CLAUDE.EXE",
+      "C:\\Users\\x\\.local\\bin\\claude.exe",
+      "C:/Program Files/nodejs/Claude.cmd",
+      "/usr/local/bin/claude",
+    ]) {
+      expect(cmd(ok), ok).toBe(true);
+    }
+    for (const bad of [
+      "\\\\servidor\\share\\claude.exe",
+      "//servidor/share/claude",
+      "bin\\claude.exe",
+      "./claude",
+      "..\\claude.cmd",
+      "C:claude.exe",
+      "C:\\Windows\\System32\\cmd.exe",
+      "/bin/sh",
+      "node",
+      "claude --dangerously-skip-permissions",
+      "claude.bat",
+    ]) {
+      expect(cmd(bad), bad).toBe(false);
+    }
+    const r = parseEditableConfig({ ...base, claudeCode: { command: "\\\\servidor\\claude.exe" } });
+    if (!r.ok) expect(r.issues[0]?.message).toMatch(/claude/);
+  });
+
+  it("identificador de modelo não pode começar com '-' (seria lido como opção do CLI)", () => {
+    for (const model of ["-p", "--settings", "-sonnet"]) {
+      expect(parseEditableConfig(withParticipant(0, { provider: "claude-code", model })).ok, model).toBe(false);
+      expect(parseEditableConfig(withParticipant(1, { provider: "chatgpt-plan", model })).ok, model).toBe(false);
+    }
+  });
+
   it("as cores padrão têm contraste suficiente com o palco", () => {
     for (const color of [base.host.accent, ...base.participants.map((p) => p.accent)]) {
       expect(contrastRatio(color, STAGE_BACKGROUND)).toBeGreaterThanOrEqual(4.5);

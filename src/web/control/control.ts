@@ -139,15 +139,12 @@ window.addEventListener("blur", endTalk);
 // ---------- contas ----------
 
 $<HTMLButtonElement>("chatgpt-connect").addEventListener("click", () => {
-  // A janela é aberta já no clique (evita bloqueio de pop-up); o endereço chega em seguida.
-  const popup = window.open("about:blank", "podcastia-chatgpt-login");
   void run({ type: "auth.chatgpt.begin" }).then((r) => {
-    if (!r.ok || !r.result.startUrl) {
-      popup?.close();
-      return;
-    }
-    if (popup) popup.location.href = r.result.startUrl;
-    else window.location.href = r.result.startUrl;
+    if (!r.ok || !r.result.startUrl) return;
+    // noopener,noreferrer: a página de login não recebe `window.opener` nem o endereço do painel.
+    // Com noopener o retorno é sempre null, então não dá para detectar bloqueio de pop-up; o aviso cobre esse caso.
+    window.open(r.result.startUrl, "_blank", "noopener,noreferrer");
+    showToast("Conclua o login na nova aba. Se ela não abriu, permita pop-ups para este endereço e tente de novo.", "ok");
   });
 });
 $<HTMLButtonElement>("chatgpt-disconnect").addEventListener("click", () => {

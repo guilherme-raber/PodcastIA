@@ -1,4 +1,4 @@
-import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from "node:child_process";
+import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { existsSync, statSync } from "node:fs";
 import { delimiter, extname, isAbsolute, join } from "node:path";
 
@@ -116,12 +116,34 @@ export interface SpawnOptions {
   readonly env: Record<string, string>;
 }
 
+type Env = Readonly<Record<string, string | undefined>>;
+
+/** Caminho local absoluto com letra de unidade (exclui UNC e caminhos relativos). */
+const DRIVE_ABSOLUTE = /^[A-Za-z]:\\/;
+
+/**
+ * Executável do sistema por caminho absoluto (`%SystemRoot%\System32\<nome>`). Nomes soltos seriam
+ * procurados no PATH, onde um executável plantado com o mesmo nome poderia ser usado.
+ */
+export function windowsSystemExe(name: string, env: Env = process.env): string {
+  const root = env.SystemRoot ?? env.SYSTEMROOT;
+  const systemRoot = root && DRIVE_ABSOLUTE.test(root) ? root.replace(/\\+$/, "") : "C:\\Windows";
+  return `${systemRoot}\\System32\\${name}`;
+}
+
+/** cmd.exe do sistema: `ComSpec` se for um caminho local absoluto; senão `%SystemRoot%\System32\cmd.exe`. */
+export function windowsCmdPath(env: Env = process.env): string {
+  const comSpec = env.ComSpec ?? env.COMSPEC;
+  return comSpec && DRIVE_ABSOLUTE.test(comSpec) ? comSpec : windowsSystemExe("cmd.exe", env);
+}
+
 /** Inicia um executável; scripts .cmd/.bat no Windows passam pelo cmd.exe com aspas seguras. */
 export function spawnExecutable(executable: string, args: readonly string[], options: SpawnOptions): ChildProcessWithoutNullStreams {
   const ext = extname(executable).toLowerCase();
   if (process.platform === "win32" && (ext === ".cmd" || ext === ".bat")) {
     const line = [executable, ...args].map(quoteForCmd).join(" ");
-    return spawn(options.env.COMSPEC ?? options.env.ComSpec ?? "cmd.exe", ["/d", "/s", "/c", `"${line}"`], {
+    // O caminho do cmd.exe vem do ambiente do próprio servidor, não do ambiente repassado ao filho.
+    return spawn(windowsCmdPath(), ["/d", "/s", "/c", `"${line}"`], {
       cwd: options.cwd,
       env: options.env,
       windowsHide: true,
@@ -132,12 +154,34 @@ export function spawnExecutable(executable: string, args: readonly string[], opt
   return spawn(executable, [...args], { cwd: options.cwd, env: options.env, windowsHide: true, stdio: ["pipe", "pipe", "pipe"] });
 }
 
-/** Encerra o processo e seus filhos (no Windows, o cmd.exe e o CLI que ele iniciou). */
+/**
+ * Encerra o processo e seus filhos (no Windows, o cmd.exe e o CLI que ele iniciou).
+ * Não bloqueia: no Windows dispara o taskkill do sistema e retorna; se o taskkill não puder
+ * ser iniciado ou falhar, encerra ao menos o processo direto.
+ */
 export function killTree(child: { pid?: number | undefined; kill: (signal?: NodeJS.Signals) => boolean; exitCode: number | null }): void {
   if (child.exitCode !== null || child.pid === undefined) return;
-  if (process.platform === "win32") {
-    spawnSync("taskkill", ["/PID", String(child.pid), "/T", "/F"], { windowsHide: true, stdio: "ignore" });
-  } else {
+  if (process.platform !== "win32") {
     child.kill("SIGTERM");
+    return;
+  }
+  const fallback = () => {
+    try {
+      if (child.exitCode === null) child.kill();
+    } catch {
+      // melhor esforço
+    }
+  };
+  try {
+    const killer = spawn(windowsSystemExe("taskkill.exe"), ["/PID", String(child.pid), "/T", "/F"], {
+      windowsHide: true,
+      stdio: "ignore",
+    });
+    killer.on("error", fallback);
+    killer.on("exit", (code) => {
+      if (code !== 0) fallback();
+    });
+  } catch {
+    fallback();
   }
 }

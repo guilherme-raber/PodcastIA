@@ -2,7 +2,8 @@
 // Registra argumentos, entrada padrão, variáveis de ambiente e o diretório de trabalho, e simula a saída stream-json.
 import { appendFileSync, readdirSync, writeFileSync } from "node:fs";
 
-const [reportPath, scenario, ...args] = process.argv.slice(2);
+const [reportPath, initialScenario, ...args] = process.argv.slice(2);
+let scenario = initialScenario;
 
 let stdin = "";
 process.stdin.setEncoding("utf8");
@@ -39,6 +40,16 @@ function run() {
   const model = "claude-modelo-teste-5-5";
   const delta = (text) => out({ type: "stream_event", event: { type: "content_block_delta", index: 0, delta: { type: "text_delta", text } } });
   out({ type: "system", subtype: "init", model });
+  // Cenários de limite: o evento chega e, se o PodcastIA não parar, a fala segue como "ok".
+  const rateLimit = {
+    overage: { status: "allowed", rateLimitType: "overage", utilization: 0.1 },
+    "warning-credits-on": { status: "allowed_warning", utilization: 0.92, overageEnabled: true },
+    "warning-credits-off": { status: "allowed_warning", utilization: 0.92, overageEnabled: false },
+  }[scenario];
+  if (rateLimit) {
+    out({ type: "rate_limit_event", rate_limit_info: rateLimit, uuid: "u", session_id: "s" });
+    scenario = "ok";
+  }
   switch (scenario) {
     case "ok": {
       out({ type: "stream_event", event: { type: "message_start", message: { model, content: [] } } });

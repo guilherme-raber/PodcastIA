@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ParticipantError, type MindEvent } from "../../src/core/participants/contracts.ts";
 import { ClaudeAccount } from "../../src/server/auth/claudeAccount.ts";
 import { silentLogger } from "../../src/server/log.ts";
-import { classifyClaudeFailure, createClaudeCodeMind } from "../../src/server/providers/claudeCodeMind.ts";
+import { classifyClaudeFailure, createClaudeCodeMind, creditRisk } from "../../src/server/providers/claudeCodeMind.ts";
 import { TEST_ROSTER } from "../helpers/roster.ts";
 
 const FAKE = join(import.meta.dirname, "../fixtures/fake-claude.mjs");
@@ -112,6 +112,29 @@ describe("Claude Code CLI — processo isolado, sem ferramentas (executável fal
     const { error } = await run("quota");
     expect(error).toBeInstanceOf(ParticipantError);
     expect(error).toMatchObject({ kind: "quota", resetsAt: 1893456000 * 1000 });
+  });
+
+  it("sinal de créditos (overage) ou limite próximo com créditos ligados pausa antes de seguir", async () => {
+    for (const scenario of ["overage", "warning-credits-on"]) {
+      const { events, error } = await run(scenario);
+      expect(error, scenario).toBeInstanceOf(ParticipantError);
+      expect((error as ParticipantError).kind).toBe("quota");
+      expect((error as ParticipantError).message).toMatch(/créditos/);
+      expect(events.filter((e) => e.type === "segment"), scenario).toEqual([]);
+    }
+    // Limite próximo com créditos DESLIGADOS: segue (a conta recusará sozinha no limite).
+    expect((await run("warning-credits-off")).error).toBeNull();
+  });
+
+  it("classificação dos eventos de limite (nomes documentados em camelCase e snake_case)", () => {
+    expect(creditRisk({ status: "allowed" })).toBeNull();
+    expect(creditRisk({ status: "allowed_warning" })).toBeNull();
+    expect(creditRisk({ status: "allowed_warning", overageEnabled: false })).toBeNull();
+    expect(creditRisk({ status: "rejected" })).toMatch(/Limite/);
+    expect(creditRisk({ status: "allowed", errorCode: "credits_required" })).toMatch(/Limite/);
+    expect(creditRisk({ status: "allowed", rate_limit_type: "overage" })).toMatch(/créditos/);
+    expect(creditRisk({ status: "allowed_warning", overage_status: "allowed" })).toMatch(/créditos/);
+    expect(creditRisk({ status: "allowed", overageStatus: "rejected" })).toBeNull();
   });
 
   it("limite informado no resultado e falta de login são classificados", async () => {

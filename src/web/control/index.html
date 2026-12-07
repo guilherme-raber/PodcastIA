@@ -63,9 +63,10 @@
         <div class="safety" id="safety" data-confirmed="false">
           <div class="safety-text">
             <strong>Custo adicional zero.</strong> Nenhuma chave de API é usada e não há <em>fallback</em> pago. Antes de usar participantes reais,
-            confirme nas duas contas que os créditos adicionais estão desligados: no Claude, <em>Settings › Usage › Usage credits</em> desligado; no
-            ChatGPT, <em>Settings › Usage</em>: créditos para outros apps não permitidos (<em>App limits › Manage limits</em>) e recarga
-            automática desligada. Passo a passo em <code>docs/guia-contas.md</code>.
+            confirme nas duas contas que os créditos adicionais não serão usados: no ChatGPT, <em>Settings › Usage › App limits</em> com o
+            limite do PodcastIA <strong>abaixo de 100%</strong> (vale só para este app); no Claude, <em>Settings › Usage › Usage credits</em>
+            desligado. No Claude não existe opção só para o PodcastIA: com os créditos ligados, o PodcastIA pausa ao primeiro sinal de limite,
+            mas isso não garante custo zero. Passo a passo em <code>docs/guia-contas.md</code>.
           </div>
           <div class="safety-actions">
             <button type="button" id="credits-confirm">Confirmo que os créditos adicionais estão desativados</button>

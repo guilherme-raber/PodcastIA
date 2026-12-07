@@ -11,7 +11,7 @@ A prioridade é **validar primeiro a viabilidade técnica, econômica e editoria
 | --- | --- | --- |
 | ✅ **PoC-0** | Dinâmica e visual com participantes simulados (ver [validação](poc-0-validacao.md)) | Não |
 | **PoC-1a – Estudo de viabilidade** | Relatório com fontes oficiais e recomendação de caminho de acesso aos modelos e ao TTS. **Entregue:** [estudo](estudos/poc-1a-viabilidade.md), [revisão sobre as assinaturas](estudos/poc-1a-revisao-assinaturas.md) e [ADR 0012](adr/0012-acesso-aos-modelos.md) (revisão 2, aguardando aprovação) | Não |
-| **PoC-1b – Conversa real em texto** | Episódios reais em texto pelas assinaturas Claude Pro e ChatGPT Plus, avaliados com critérios definidos antes; consumo de cota e latências medidos | **Não** (cota das assinaturas; orçamento adicional US$ 0) |
+| **PoC-1b – Conversa real em texto** ([estado](poc-1b-status.md): incremento 1 pronto) | Episódios reais em texto pelas assinaturas Claude Pro e ChatGPT Plus, avaliados com critérios definidos antes; consumo de cota e latências medidos | **Não** (cota das assinaturas; orçamento adicional US$ 0) |
 | PoC-2 – Base de gravação | Pacote do episódio completo, reconstrução do estado a partir do registro, *replay* | Não |
 | PoC-3 – Investigação de render | Candidatos comparados com medições; ADR de render; cena determinística | Não |
 | PoC-4 – Motor de áudio | TTS com a voz de cada participante, relógio de mídia, gravação de clipes e microfone | Sim |

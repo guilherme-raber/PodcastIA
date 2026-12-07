@@ -31,3 +31,12 @@ O histórico completo foi verificado com padrões comuns de chaves e tokens (`sk
 - Clonar o repositório nunca traz dados pessoais.
 - O exemplo de configuração versionado precisa de *placeholders* e nunca pode conter valores reais.
 - Se um segredo for versionado por engano: **revogar a chave imediatamente**. Reescrever o histórico não basta.
+
+## Emenda — 2026-12-07: implementação na PoC-1b
+
+- **Pasta de dados:** `%LOCALAPPDATA%\PodcastIA` no Windows (`$XDG_DATA_HOME/podcastia` nos demais sistemas), ou `PODCASTIA_DATA_DIR`. O servidor **recusa** iniciar com a pasta dentro do projeto.
+- **Credenciais do ChatGPT:** cifradas com **DPAPI** do usuário atual (o mesmo mecanismo do Gerenciador de Credenciais do Windows), por meio do PowerShell do sistema, com os dados passados pela entrada padrão e nunca pela linha de comando. Em outros sistemas: arquivo 0600.
+- **Credenciais do Claude:** nunca são lidas nem copiadas pelo PodcastIA. Ficam onde o Claude Code oficial as guarda.
+- **Frontend:** recebe só estados e rótulos. O login do ChatGPT usa um ticket de uso único, e `id_token_hint` não é enviado, para o ID token nunca passar pelo navegador.
+- **Logs:** toda mensagem passa por uma redação que mascara JWT, `Bearer`, parâmetros e campos de token.
+- **Testes:** verificam que nenhuma mensagem enviada às telas e nenhum registro do episódio contém tokens.

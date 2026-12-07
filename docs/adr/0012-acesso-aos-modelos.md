@@ -1,6 +1,6 @@
 # ADR 0012 — Acesso aos modelos pelas assinaturas, em ferramenta local de uso pessoal
 
-- **Status:** proposta (revisão 2, aguardando aprovação)
+- **Status:** **aceita** (revisão 2, aprovada em 2026-12-07); implementação na PoC-1b ([estado](../poc-1b-status.md))
 - **Data:** 2026-12-07
 - **Base:** [revisão da PoC-1a](../estudos/poc-1a-revisao-assinaturas.md) e [estudo original](../estudos/poc-1a-viabilidade.md)
 

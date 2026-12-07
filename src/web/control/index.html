@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>PodcastIA — Controle</title>
+    <link rel="stylesheet" href="../shared/tokens.css" />
+    <link rel="stylesheet" href="./control.css" />
+  </head>
+  <body>
+    <header class="bar">
+      <div class="brand">Podcast<span>IA</span> <em>controle</em></div>
+      <div class="bar-status">
+        <span class="conn" id="conn" data-status="connecting">conectando</span>
+        <span class="phase" id="phase" data-phase="idle">Em preparação</span>
+        <time class="timer" id="timer">00:00</time>
+        <a class="open-stage" href="/stage/" target="podcastia-stage" rel="noopener">Abrir palco ↗</a>
+      </div>
+    </header>
+
+    <main class="layout">
+      <section class="panel episode">
+        <h2>Episódio</h2>
+        <form id="topic-form" class="topic-form" autocomplete="off">
+          <label for="topic-input">Tema</label>
+          <div class="topic-row">
+            <input id="topic-input" name="topic" type="text" maxlength="140" placeholder="Ex.: O paradoxo de Fermi" />
+            <button type="submit" id="topic-apply">Definir</button>
+          </div>
+          <div class="hint"><span id="topic-count">0</span>/140 · o tema só pode mudar antes de iniciar</div>
+        </form>
+        <div class="session-buttons">
+          <button id="btn-start" class="primary" data-command="session.start">Iniciar</button>
+          <button id="btn-pause" data-command="session.pause">Pausar</button>
+          <button id="btn-resume" data-command="session.resume">Retomar</button>
+          <button id="btn-end" class="danger" data-command="session.end">Encerrar</button>
+          <button id="btn-reset" data-command="session.reset">Novo episódio</button>
+        </div>
+      </section>
+
+      <section class="panel host">
+        <h2>Apresentador</h2>
+        <p class="host-notice" id="host-notice"></p>
+        <button id="btn-talk" class="talk" type="button">
+          <span class="talk-main">Segure para falar</span>
+          <span class="talk-sub">interrompe quem estiver falando</span>
+        </button>
+        <div class="hint">Atalho: segure <kbd>Espaço</kbd>. Ao soltar, a palavra volta para as IAs.</div>
+      </section>
+
+      <section class="panel simulation">
+        <h2>Simulação <small>PoC-0</small></h2>
+        <button id="btn-question" type="button">Próxima fala de IA: pergunta ao apresentador</button>
+        <div class="hint" id="question-state">As IAs também perguntam ao apresentador espontaneamente.</div>
+      </section>
+
+      <section class="panel roster">
+        <h2>Participantes</h2>
+        <ul id="roster" class="roster-list"></ul>
+      </section>
+
+      <section class="panel transcript">
+        <h2>Transcrição recente <small id="transcript-count"></small></h2>
+        <p class="hint legend">
+          <span class="presented-sample">apresentado</span>
+          <span class="pending-sample">gerado, ainda não apresentado</span>
+          <span class="discarded-sample">gerado e descartado (interrupção)</span>
+        </p>
+        <ol id="transcript" class="transcript-list"></ol>
+      </section>
+    </main>
+
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+    <script type="module" src="./control.ts"></script>
+  </body>
+</html>

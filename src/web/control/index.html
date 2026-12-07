@@ -126,6 +126,9 @@
         <form id="config-form" class="config-form" autocomplete="off">
           <div class="config-row general">
             <label>Nome do programa <input name="showName" maxlength="40" /></label>
+            <label>Apresentação das falas
+              <select name="speech"><option value="text">Texto no ritmo (sem áudio)</option><option value="tts">Voz local (Piper/Kokoro)</option></select>
+            </label>
             <label>Ritmo do texto (palavras/min) <input name="wpm" type="number" min="100" max="260" step="5" /></label>
             <label>Comando do Claude Code <input name="claudeCommand" maxlength="260" spellcheck="false" /></label>
           </div>
@@ -135,6 +138,7 @@
               <legend>Apresentador</legend>
               <label>Nome de exibição <input name="hostName" maxlength="40" /></label>
               <label>Subtítulo <input name="hostSubtitle" maxlength="30" /></label>
+              <label>Voz <select name="hostVoice"><option value="piper:faber">Piper · faber</option><option value="piper:jeff">Piper · jeff</option><option value="piper:cadu">Piper · cadu</option><option value="kokoro:pf_dora">Kokoro · pf_dora (feminina)</option><option value="kokoro:pm_alex">Kokoro · pm_alex</option><option value="kokoro:pm_santa">Kokoro · pm_santa</option></select></label>
               <label class="color">Cor <input name="hostAccent" type="color" /></label>
             </fieldset>
             <fieldset class="pcard" data-slot="ai-2"></fieldset>
@@ -174,6 +178,7 @@
       <label>Esforço de raciocínio
         <select name="effort"></select>
       </label>
+      <label>Voz <select name="voice"><option value="piper:faber">Piper · faber</option><option value="piper:jeff">Piper · jeff</option><option value="piper:cadu">Piper · cadu</option><option value="kokoro:pf_dora">Kokoro · pf_dora (feminina)</option><option value="kokoro:pm_alex">Kokoro · pm_alex</option><option value="kokoro:pm_santa">Kokoro · pm_santa</option></select></label>
       <label>Nome de exibição
         <span class="inline"><input name="displayName" maxlength="40" /><button type="button" class="small" data-action="suggest">Usar nome do modelo</button></span>
       </label>

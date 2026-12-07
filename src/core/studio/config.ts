@@ -13,6 +13,32 @@ export const HOST_ID = "host";
 export type AiProviderKind = Exclude<ProviderKind, "host">;
 export const AI_PROVIDER_KINDS: readonly AiProviderKind[] = ["simulated", "claude-code", "chatgpt-plan"];
 
+/** Motores de voz locais (PoC-2). Rodam como processo separado, sem rede. */
+export type TtsEngine = "piper" | "kokoro";
+export const TTS_VOICES: Readonly<Record<TtsEngine, readonly string[]>> = {
+  piper: ["cadu", "jeff", "faber"],
+  kokoro: ["pf_dora", "pm_alex", "pm_santa"],
+};
+export const SPEECH_SPEED = [0.8, 1.3] as const;
+
+export interface VoiceConfig {
+  readonly engine: TtsEngine;
+  readonly voice: string;
+  /** 1 = velocidade natural do modelo. */
+  readonly speed: number;
+}
+
+/** Vozes escolhidas na avaliação da PoC-2 (docs/estudos/poc-2-vozes.md). */
+export const DEFAULT_VOICES: Readonly<Record<"host" | "ai-1" | "ai-2", VoiceConfig>> = {
+  host: { engine: "piper", voice: "faber", speed: 1 },
+  "ai-1": { engine: "kokoro", voice: "pf_dora", speed: 1 },
+  "ai-2": { engine: "piper", voice: "jeff", speed: 1 },
+};
+
+export function voiceId(v: VoiceConfig): string {
+  return `${v.engine}:${v.voice}@${v.speed}`;
+}
+
 export interface AiParticipantConfig {
   readonly id: AiSlotId;
   readonly displayName: string;
@@ -26,12 +52,14 @@ export interface AiParticipantConfig {
    * um valor não suportado pelo modelo bloqueia o início, nunca é trocado em silêncio.
    */
   readonly effort: string;
+  readonly voice: VoiceConfig;
 }
 
 export interface HostConfig {
   readonly displayName: string;
   readonly subtitle: string;
   readonly accent: string;
+  readonly voice: VoiceConfig;
 }
 
 export interface StudioConfig {
@@ -39,7 +67,11 @@ export interface StudioConfig {
   readonly showName: string;
   readonly host: HostConfig;
   readonly participants: readonly [AiParticipantConfig, AiParticipantConfig];
-  readonly presentation: { readonly wordsPerMinute: number };
+  /**
+   * `speech`: "text" apresenta o texto no ritmo de palavras por minuto (sem áudio);
+   * "tts" usa a voz local de cada participante, e o tempo da fala vem do áudio.
+   */
+  readonly presentation: { readonly wordsPerMinute: number; readonly speech: "text" | "tts" };
   /** Comando do Claude Code oficial (nome no PATH ou caminho completo). */
   readonly claudeCode: { readonly command: string };
   /** Confirmação do responsável de que os créditos adicionais estão desativados. Só o servidor altera. */
@@ -52,12 +84,12 @@ export type EditableStudioConfig = Omit<StudioConfig, "version" | "safety">;
 export const DEFAULT_STUDIO_CONFIG: StudioConfig = {
   version: 1,
   showName: "PodcastIA",
-  host: { displayName: "Apresentador", subtitle: "Apresentador", accent: "#EDE6DA" },
+  host: { displayName: "Apresentador", subtitle: "Apresentador", accent: "#EDE6DA", voice: DEFAULT_VOICES.host },
   participants: [
-    { id: "ai-1", displayName: "Participante A", providerLabel: "Simulação", accent: "#E3A27A", provider: "simulated", model: "", effort: "" },
-    { id: "ai-2", displayName: "Participante B", providerLabel: "Simulação", accent: "#7CCBB5", provider: "simulated", model: "", effort: "" },
+    { id: "ai-1", displayName: "Participante A", providerLabel: "Simulação", accent: "#E3A27A", provider: "simulated", model: "", effort: "", voice: DEFAULT_VOICES["ai-1"] },
+    { id: "ai-2", displayName: "Participante B", providerLabel: "Simulação", accent: "#7CCBB5", provider: "simulated", model: "", effort: "", voice: DEFAULT_VOICES["ai-2"] },
   ],
-  presentation: { wordsPerMinute: 165 },
+  presentation: { wordsPerMinute: 165, speech: "text" },
   claudeCode: { command: "claude" },
   safety: { creditsConfirmedAt: null },
 };
@@ -175,6 +207,23 @@ export function parseEditableConfig(
     return t.toUpperCase();
   };
 
+  const checkVoice = (field: string, v: unknown, fallback: VoiceConfig): VoiceConfig => {
+    if (v === undefined || v === null) return fallback; // configuração anterior à voz
+    if (!isRecord(v)) {
+      add(field, "Voz inválida.");
+      return fallback;
+    }
+    const engine = v.engine === "piper" || v.engine === "kokoro" ? v.engine : null;
+    const voice = typeof v.voice === "string" ? v.voice : "";
+    const speed = typeof v.speed === "number" ? Math.round(v.speed * 100) / 100 : NaN;
+    if (!engine) add(field, "Motor de voz desconhecido.");
+    else if (!TTS_VOICES[engine].includes(voice)) add(field, `Voz desconhecida para ${engine}: use ${TTS_VOICES[engine].join(", ")}.`);
+    if (!(speed >= SPEECH_SPEED[0] && speed <= SPEECH_SPEED[1])) add(field, `Velocidade entre ${SPEECH_SPEED[0]} e ${SPEECH_SPEED[1]}.`);
+    return engine && TTS_VOICES[engine].includes(voice) && speed >= SPEECH_SPEED[0] && speed <= SPEECH_SPEED[1]
+      ? { engine, voice, speed }
+      : fallback;
+  };
+
   const showName = checkName("showName", raw.showName, LIMITS.showName);
 
   const hostRaw = isRecord(raw.host) ? raw.host : {};
@@ -182,6 +231,7 @@ export function parseEditableConfig(
     displayName: checkName("host.displayName", hostRaw.displayName, LIMITS.name),
     subtitle: checkName("host.subtitle", hostRaw.subtitle, LIMITS.providerLabel),
     accent: checkAccent("host.accent", hostRaw.accent),
+    voice: checkVoice("host.voice", hostRaw.voice, DEFAULT_VOICES.host),
   };
 
   const list = Array.isArray(raw.participants) ? raw.participants : [];
@@ -217,6 +267,7 @@ export function parseEditableConfig(
       provider: provider ?? "simulated",
       model: provider === "simulated" ? "" : model,
       effort: provider === "simulated" ? "" : effort,
+      voice: checkVoice(f("voice"), p.voice, DEFAULT_VOICES[id]),
     };
   }) as unknown as [AiParticipantConfig, AiParticipantConfig];
 
@@ -228,6 +279,9 @@ export function parseEditableConfig(
   if (!(wpm >= LIMITS.wpm[0] && wpm <= LIMITS.wpm[1])) {
     add("presentation.wordsPerMinute", `Entre ${LIMITS.wpm[0]} e ${LIMITS.wpm[1]} palavras por minuto.`);
   }
+
+  const speech = pres.speech === undefined ? "text" : pres.speech === "text" || pres.speech === "tts" ? pres.speech : null;
+  if (!speech) add("presentation.speech", 'Use "text" ou "tts".');
 
   const cc = isRecord(raw.claudeCode) ? raw.claudeCode : {};
   const command = text(cc.command) ?? "";
@@ -243,7 +297,7 @@ export function parseEditableConfig(
   if (issues.length > 0) return { ok: false, issues };
   return {
     ok: true,
-    value: { showName, host, participants, presentation: { wordsPerMinute: wpm }, claudeCode: { command } },
+    value: { showName, host, participants, presentation: { wordsPerMinute: wpm, speech: speech ?? "text" }, claudeCode: { command } },
   };
 }
 
@@ -271,6 +325,7 @@ export function buildRoster(config: StudioConfig): ParticipantProfile[] {
     providerKind: p.provider,
     modelId: p.provider === "simulated" ? null : p.model,
     effort: p.provider === "simulated" || !p.effort ? null : p.effort,
+    voiceId: voiceId(p.voice),
     simulated: p.provider === "simulated",
     accent: p.accent,
   });
@@ -282,6 +337,7 @@ export function buildRoster(config: StudioConfig): ParticipantProfile[] {
     providerKind: "host",
     modelId: null,
     effort: null,
+    voiceId: voiceId(config.host.voice),
     simulated: false,
     accent: config.host.accent,
   };

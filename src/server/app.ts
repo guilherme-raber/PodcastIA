@@ -4,6 +4,9 @@ import type { AddressInfo } from "node:net";
 import { dirname, resolve } from "node:path";
 import { systemClock, type Clock } from "../core/clock.ts";
 import { Orchestrator } from "../core/orchestrator/orchestrator.ts";
+import type { SpeechHandle } from "../core/participants/contracts.ts";
+import { HOST_TEXT_MAX_LENGTH } from "../core/session/events.ts";
+import { activeElapsedMs } from "../core/session/types.ts";
 import { isStudioCommand, type Command } from "../core/protocol.ts";
 import { seededRandom } from "../core/random.ts";
 import type { ChatGptEndpoints } from "./auth/chatgptAuth.ts";
@@ -35,6 +38,8 @@ export interface AppOptions {
   readonly fetch?: typeof fetch;
   readonly claudePrefixArgs?: readonly string[];
   readonly simulatedTiming?: StudioServiceOptions["simulatedTiming"];
+  /** Caminhos da voz local (testes). */
+  readonly ttsPaths?: StudioServiceOptions["ttsPaths"];
 }
 
 export interface RunningApp {
@@ -98,6 +103,8 @@ export async function startApp(options: AppOptions): Promise<RunningApp> {
     ...(options.fetch ? { fetch: options.fetch } : {}),
     ...(options.claudePrefixArgs ? { claudePrefixArgs: options.claudePrefixArgs } : {}),
     ...(options.simulatedTiming ? { simulatedTiming: options.simulatedTiming } : {}),
+    ...(options.ttsPaths ? { ttsPaths: options.ttsPaths } : {}),
+    projectRoot,
   });
 
   const episodeLog = new EpisodeLog(dataDir, log);
@@ -111,11 +118,46 @@ export async function startApp(options: AppOptions): Promise<RunningApp> {
     onEvent: (event, state) => episodeLog.record(event, state, orchestrator.roster, studio.config.showName, clock.now()),
   });
 
+  studio.attachMedia({
+    mediaNow: () => activeElapsedMs(orchestrator.state, clock.now()),
+    onClip: (participantId, clip) => episodeLog.recordClip(participantId, clip),
+  });
+
+  // Fala do apresentador com voz local: a palavra continua com ele enquanto o áudio toca;
+  // só então a fala é concluída e a palavra volta às IAs.
+  let hostSpeech: { handle: SpeechHandle; done: () => void } | null = null;
+  const speakAsHost = (text: string): Promise<void> | null => {
+    const voice = studio.hostVoice();
+    if (!voice || hostSpeech || orchestrator.state.floor.kind !== "host" || orchestrator.state.phase === "ended") return null;
+    return new Promise<void>((resolveSpeech) => {
+      const done = () => {
+        hostSpeech = null;
+        resolveSpeech();
+      };
+      const handle = voice.speak(text, { onProgress: () => {}, onEnd: done });
+      hostSpeech = { handle, done };
+      if (orchestrator.state.phase === "paused") handle.pause();
+    });
+  };
+
   const handle = async (command: Command): Promise<HandlerResult> => {
     if (isStudioCommand(command)) return studio.handle(command, orchestrator);
     if (command.type === "session.start") {
       const blockers = studio.blockers();
       if (blockers.length > 0) return { ok: false, code: "not_ready", message: blockers.join(" ") };
+    }
+    if (command.type === "host.finish" && command.text?.trim()) {
+      const speaking = speakAsHost(command.text.trim().slice(0, HOST_TEXT_MAX_LENGTH));
+      if (speaking) await speaking;
+      if (orchestrator.state.phase === "ended") return { ok: true };
+    }
+    if (hostSpeech) {
+      if (command.type === "session.pause") hostSpeech.handle.pause();
+      else if (command.type === "session.resume") hostSpeech.handle.resume();
+      else if (command.type === "session.end" || command.type === "session.reset") {
+        hostSpeech.handle.cancel();
+        hostSpeech.done();
+      }
     }
     return orchestrator.execute(command);
   };

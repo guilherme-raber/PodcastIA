@@ -9,6 +9,7 @@ import {
   type AiParticipantConfig,
   type AiProviderKind,
   type StudioConfig,
+  type VoiceConfig,
 } from "../../core/studio/config.ts";
 import type { ModelOption, StudioState } from "../../core/studio/state.ts";
 import { SessionConnection, type CommandOutcome } from "../shared/connection.ts";
@@ -335,8 +336,16 @@ function fillEffortSelect(card: HTMLElement, provider: AiProviderKind, model: st
   select.disabled = provider === "simulated";
 }
 
+const voiceKey = (v: VoiceConfig) => `${v.engine}:${v.voice}`;
+function voiceFrom(select: HTMLSelectElement, previous: VoiceConfig): VoiceConfig {
+  const [engine, voice] = select.value.split(":") as [VoiceConfig["engine"], string];
+  return { engine, voice, speed: previous.speed };
+}
+
 function writeForm(config: StudioConfig): void {
   field<HTMLInputElement>(configForm, "showName").value = config.showName;
+  field<HTMLSelectElement>(configForm, "speech").value = config.presentation.speech;
+  field<HTMLSelectElement>(configForm, "hostVoice").value = voiceKey(config.host.voice);
   field<HTMLInputElement>(configForm, "wpm").value = String(config.presentation.wordsPerMinute);
   field<HTMLInputElement>(configForm, "claudeCommand").value = config.claudeCode.command;
   field<HTMLInputElement>(configForm, "hostName").value = config.host.displayName;
@@ -347,6 +356,7 @@ function writeForm(config: StudioConfig): void {
     field<HTMLSelectElement>(card, "provider").value = p.provider;
     fillModelSelect(card, p.provider, p.model);
     fillEffortSelect(card, p.provider, p.model, p.effort);
+    field<HTMLSelectElement>(card, "voice").value = voiceKey(p.voice);
     field<HTMLInputElement>(card, "displayName").value = p.displayName;
     field<HTMLInputElement>(card, "providerLabel").value = p.providerLabel;
     field<HTMLInputElement>(card, "accent").value = p.accent.toLowerCase();
@@ -370,6 +380,7 @@ function readForm(): StudioConfig | null {
       provider,
       model: provider === "simulated" ? "" : modelOf(card),
       effort: provider === "simulated" ? "" : field<HTMLSelectElement>(card, "effort").value,
+      voice: voiceFrom(field<HTMLSelectElement>(card, "voice"), p.voice),
       displayName: field<HTMLInputElement>(card, "displayName").value,
       providerLabel: field<HTMLInputElement>(card, "providerLabel").value,
       accent: field<HTMLInputElement>(card, "accent").value.toUpperCase(),
@@ -378,12 +389,16 @@ function readForm(): StudioConfig | null {
   return {
     ...base,
     showName: field<HTMLInputElement>(configForm, "showName").value,
-    presentation: { wordsPerMinute: Number(field<HTMLInputElement>(configForm, "wpm").value) },
+    presentation: {
+      wordsPerMinute: Number(field<HTMLInputElement>(configForm, "wpm").value),
+      speech: field<HTMLSelectElement>(configForm, "speech").value === "tts" ? "tts" : "text",
+    },
     claudeCode: { command: field<HTMLInputElement>(configForm, "claudeCommand").value },
     host: {
       displayName: field<HTMLInputElement>(configForm, "hostName").value,
       subtitle: field<HTMLInputElement>(configForm, "hostSubtitle").value,
       accent: field<HTMLInputElement>(configForm, "hostAccent").value.toUpperCase(),
+      voice: voiceFrom(field<HTMLSelectElement>(configForm, "hostVoice"), base.host.voice),
     },
     participants,
   };

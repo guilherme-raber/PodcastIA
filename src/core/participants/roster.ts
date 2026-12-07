@@ -20,6 +20,8 @@ export interface ParticipantProfile {
   readonly modelId: string | null;
   /** Esforço de raciocínio solicitado (null = padrão do fornecedor ou não se aplica). */
   readonly effort: string | null;
+  /** Voz local configurada ("motor:voz@velocidade"); usada só quando a apresentação é por voz. */
+  readonly voiceId: string | null;
   /** Participantes simulados exibem um marcador obrigatório (imposto pelo código). */
   readonly simulated: boolean;
   /** Cor de destaque (CSS). */

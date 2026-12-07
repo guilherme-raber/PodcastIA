@@ -1,10 +1,9 @@
 import { startApp } from "./app.ts";
 import { loadConfig } from "./config.ts";
+import { createLogger } from "./log.ts";
+import { findForbiddenEnv } from "./providers/processEnv.ts";
 
-function log(message: string): void {
-  const time = new Date().toLocaleTimeString("pt-BR", { hour12: false });
-  console.log(`[${time}] ${message}`);
-}
+const log = createLogger();
 
 async function main(): Promise<void> {
   const config = loadConfig(process.argv.slice(2), process.env);
@@ -22,10 +21,17 @@ async function main(): Promise<void> {
   }
 
   console.log("");
-  console.log(`  PodcastIA — PoC-0 (${config.mode === "dev" ? "desenvolvimento" : "produção"})`);
+  console.log(`  PodcastIA — PoC-1b (${config.mode === "dev" ? "desenvolvimento" : "produção"})`);
   console.log(`  Controle:  ${app.url}/control/`);
-  console.log(`  Palco/OBS: ${app.url}/stage/   (Browser Source 1920×1080)`);
+  console.log(`  Palco:     ${app.url}/stage/`);
+  console.log(`  Dados:     ${app.dataDir}  (configuração, credenciais protegidas e registros; fora do projeto)`);
   console.log(`  Acessível somente nesta máquina (${config.host}). Ctrl+C para encerrar.`);
+  const forbidden = findForbiddenEnv(process.env);
+  if (forbidden.length > 0) {
+    console.log("");
+    console.log(`  ATENÇÃO: variáveis de chave de API encontradas (${forbidden.join(", ")}).`);
+    console.log("  Episódios com participantes reais ficam bloqueados até você removê-las (custo adicional zero).");
+  }
   console.log("");
 
   let closing = false;

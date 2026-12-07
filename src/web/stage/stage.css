@@ -96,10 +96,16 @@ body {
   color: var(--ink-soft);
 }
 
-.wordmark span {
-  font-weight: 600;
-  color: var(--ink);
-  letter-spacing: 0.18em;
+.sim-marker {
+  display: inline-block;
+  margin-left: 14px;
+  padding: 2px 9px;
+  border: 1px solid rgba(226, 181, 92, 0.55);
+  border-radius: 999px;
+  color: var(--warn);
+  letter-spacing: 0.2em;
+  font-size: 12px;
+  vertical-align: 1px;
 }
 
 .onair {

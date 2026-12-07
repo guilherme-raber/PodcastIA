@@ -3,6 +3,7 @@ import {
   activeElapsedMs,
   findUtterance,
   type Floor,
+  type SessionNotice,
   type SessionPhase,
   type SessionState,
   type Utterance,
@@ -27,6 +28,10 @@ export interface SessionSnapshot {
   readonly recent: readonly Utterance[];
   readonly utteranceCount: number;
   readonly simulation: { readonly hostQuestionQueued: boolean };
+  /** Nome do programa (configurável). */
+  readonly showName: string;
+  /** Motivo da pausa automática (cota, autenticação…), se houver. */
+  readonly notice: SessionNotice | null;
 }
 
 export const RECENT_LIMIT = 40;
@@ -57,7 +62,7 @@ export function buildSnapshot(
   state: SessionState,
   roster: readonly ParticipantProfile[],
   now: number,
-  extra: { hostQuestionQueued: boolean },
+  extra: { hostQuestionQueued: boolean; showName: string },
 ): SessionSnapshot {
   const floor = state.floor;
   const current =
@@ -76,5 +81,7 @@ export function buildSnapshot(
     recent: state.utterances.slice(-RECENT_LIMIT),
     utteranceCount: state.utterances.length,
     simulation: { hostQuestionQueued: extra.hostQuestionQueued },
+    notice: state.notice,
+    showName: extra.showName,
   };
 }

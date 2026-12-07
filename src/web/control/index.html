@@ -9,8 +9,9 @@
   </head>
   <body>
     <header class="bar">
-      <div class="brand">Podcast<span>IA</span> <em>controle</em></div>
+      <div class="brand"><span id="brand-name">PodcastIA</span> <em>controle</em></div>
       <div class="bar-status">
+        <span class="subs-pill" id="subs-pill" title="O PodcastIA usa apenas suas assinaturas existentes">Assinaturas existentes · sem chave de API</span>
         <span class="conn" id="conn" data-status="connecting">conectando</span>
         <span class="phase" id="phase" data-phase="idle">Em preparação</span>
         <time class="timer" id="timer">00:00</time>
@@ -19,8 +20,67 @@
     </header>
 
     <main class="layout">
+      <section class="panel accounts" aria-labelledby="accounts-title">
+        <h2 id="accounts-title">Contas e assinaturas</h2>
+        <div class="account-grid">
+          <article class="account" id="acc-chatgpt" data-state="disconnected">
+            <header>
+              <div>
+                <div class="account-name">ChatGPT</div>
+                <div class="account-kind">Sign in with ChatGPT · seu plano</div>
+              </div>
+              <span class="account-status" id="chatgpt-status">desconectado</span>
+            </header>
+            <p class="account-detail" id="chatgpt-detail"></p>
+            <p class="plan-badge" id="chatgpt-plan" hidden>Using ChatGPT plan</p>
+            <div class="account-actions">
+              <button type="button" class="siwc" id="chatgpt-connect">Continue with ChatGPT</button>
+              <button type="button" id="chatgpt-models">Atualizar modelos</button>
+              <button type="button" class="danger" id="chatgpt-disconnect">Desconectar</button>
+              <a id="chatgpt-usage" href="https://chatgpt.com/settings/usage" target="_blank" rel="noopener noreferrer">Manage usage ↗</a>
+            </div>
+          </article>
+
+          <article class="account" id="acc-claude" data-state="disconnected">
+            <header>
+              <div>
+                <div class="account-name">Claude Code</div>
+                <div class="account-kind">CLI oficial · sua assinatura Claude</div>
+              </div>
+              <span class="account-status" id="claude-status">verificando</span>
+            </header>
+            <p class="account-detail" id="claude-detail"></p>
+            <p class="plan-badge" id="claude-plan" hidden>Usando sua assinatura Claude</p>
+            <div class="account-actions">
+              <button type="button" id="claude-connect">Conectar conta Claude</button>
+              <button type="button" id="claude-refresh">Verificar</button>
+              <button type="button" class="danger" id="claude-disconnect">Desconectar</button>
+              <a id="claude-usage" href="https://claude.ai/settings/usage" target="_blank" rel="noopener noreferrer">Uso da assinatura ↗</a>
+            </div>
+          </article>
+        </div>
+
+        <div class="safety" id="safety" data-confirmed="false">
+          <div class="safety-text">
+            <strong>Custo adicional zero.</strong> Nenhuma chave de API é usada e não há <em>fallback</em> pago. Antes de usar participantes reais,
+            confirme nas duas contas que os créditos adicionais estão desligados: no Claude, <em>Configurações › Uso › Créditos de uso</em>; no
+            ChatGPT, <em>Configurações › Uso › permitir que outros apps usem créditos</em>.
+          </div>
+          <div class="safety-actions">
+            <button type="button" id="credits-confirm">Confirmo que os créditos adicionais estão desativados</button>
+            <span id="credits-state"></span>
+            <button type="button" class="link" id="credits-clear">desfazer</button>
+          </div>
+        </div>
+        <ul class="problems" id="problems"></ul>
+      </section>
+
       <section class="panel episode">
         <h2>Episódio</h2>
+        <div class="notice" id="notice" hidden>
+          <strong id="notice-title"></strong>
+          <span id="notice-text"></span>
+        </div>
         <form id="topic-form" class="topic-form" autocomplete="off">
           <label for="topic-input">Tema</label>
           <div class="topic-row">
@@ -41,22 +101,48 @@
       <section class="panel host">
         <h2>Apresentador</h2>
         <p class="host-notice" id="host-notice"></p>
+        <form id="say-form" class="say-form" autocomplete="off">
+          <label for="say-input">Sua fala (texto)</label>
+          <textarea id="say-input" rows="3" maxlength="2000" placeholder="Digite e envie: a IA que estiver falando é interrompida."></textarea>
+          <button type="submit" id="say-send" class="primary">Enviar fala</button>
+        </form>
         <button id="btn-talk" class="talk" type="button">
           <span class="talk-main">Segure para falar</span>
-          <span class="talk-sub">interrompe quem estiver falando</span>
+          <span class="talk-sub">sem texto: interrompe e devolve a palavra</span>
         </button>
-        <div class="hint">Atalho: segure <kbd>Espaço</kbd>. Ao soltar, a palavra volta para as IAs.</div>
+        <div class="hint">Atalho: segure <kbd>Espaço</kbd> fora dos campos de texto.</div>
       </section>
 
       <section class="panel simulation">
-        <h2>Simulação <small>PoC-0</small></h2>
+        <h2>Simulação</h2>
         <button id="btn-question" type="button">Próxima fala de IA: pergunta ao apresentador</button>
         <div class="hint" id="question-state">As IAs também perguntam ao apresentador espontaneamente.</div>
       </section>
 
-      <section class="panel roster">
-        <h2>Participantes</h2>
-        <ul id="roster" class="roster-list"></ul>
+      <section class="panel participants" aria-labelledby="participants-title">
+        <h2 id="participants-title">Participantes <small id="participants-lock"></small></h2>
+        <form id="config-form" class="config-form" autocomplete="off">
+          <div class="config-row general">
+            <label>Nome do programa <input name="showName" maxlength="40" /></label>
+            <label>Ritmo do texto (palavras/min) <input name="wpm" type="number" min="100" max="260" step="5" /></label>
+            <label>Comando do Claude Code <input name="claudeCommand" maxlength="260" spellcheck="false" /></label>
+          </div>
+          <div class="config-cards">
+            <fieldset class="pcard" data-slot="ai-1"></fieldset>
+            <fieldset class="pcard host-card">
+              <legend>Apresentador</legend>
+              <label>Nome de exibição <input name="hostName" maxlength="40" /></label>
+              <label>Subtítulo <input name="hostSubtitle" maxlength="30" /></label>
+              <label class="color">Cor <input name="hostAccent" type="color" /></label>
+            </fieldset>
+            <fieldset class="pcard" data-slot="ai-2"></fieldset>
+          </div>
+          <div class="config-actions">
+            <button type="submit" class="primary" id="config-save">Salvar participantes</button>
+            <button type="button" id="config-discard">Descartar alterações</button>
+            <span class="config-state" id="config-state"></span>
+          </div>
+        </form>
       </section>
 
       <section class="panel transcript">
@@ -64,11 +150,32 @@
         <p class="hint legend">
           <span class="presented-sample">apresentado</span>
           <span class="pending-sample">gerado, ainda não apresentado</span>
-          <span class="discarded-sample">gerado e descartado (interrupção)</span>
+          <span class="discarded-sample">gerado e descartado</span>
         </p>
         <ol id="transcript" class="transcript-list"></ol>
       </section>
     </main>
+
+    <template id="ai-card-template">
+      <legend></legend>
+      <label>Fornecedor
+        <select name="provider">
+          <option value="simulated">Simulação (sem conta)</option>
+          <option value="claude-code">Claude Code — sua assinatura Claude</option>
+          <option value="chatgpt-plan">ChatGPT — seu plano (Sign in with ChatGPT)</option>
+        </select>
+      </label>
+      <label class="model-field">Modelo
+        <select name="modelSelect"></select>
+        <input name="modelCustom" maxlength="80" spellcheck="false" placeholder="ID do modelo" hidden />
+      </label>
+      <label>Nome de exibição
+        <span class="inline"><input name="displayName" maxlength="40" /><button type="button" class="small" data-action="suggest">Usar nome do modelo</button></span>
+      </label>
+      <label>Fornecedor exibido no palco <input name="providerLabel" maxlength="30" /></label>
+      <label class="color">Cor <input name="accent" type="color" /></label>
+      <p class="model-info"></p>
+    </template>
 
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
     <script type="module" src="./control.ts"></script>

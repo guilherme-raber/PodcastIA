@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { MindEvent } from "../../src/core/participants/contracts.ts";
-import { DEFAULT_ROSTER } from "../../src/core/participants/roster.ts";
+import { TEST_ROSTER as DEFAULT_ROSTER } from "../helpers/roster.ts";
 import { createSimulatedMind } from "../../src/core/participants/simulated/simulatedMind.ts";
 import { createSimulatedVoice, wordDurationMs } from "../../src/core/participants/simulated/simulatedVoice.ts";
 import { seededRandom } from "../../src/core/random.ts";
@@ -43,7 +43,7 @@ describe("Voice simulada", () => {
 });
 
 describe("Mind simulada", () => {
-  const self = DEFAULT_ROSTER.find((p) => p.id === "claude")!;
+  const self = DEFAULT_ROSTER.find((p) => p.id === "ai-1")!;
 
   it("gera trechos em pt-BR com latência e respeita a preferência de destinatário", async () => {
     const clock = new ManualClock();
@@ -54,6 +54,7 @@ describe("Mind simulada", () => {
         self,
         roster: DEFAULT_ROSTER,
         topic: "Buracos negros",
+        showName: "Teste",
         conversation: [],
         hints: { preferAddressee: "host" },
         signal: new AbortController().signal,
@@ -82,6 +83,7 @@ describe("Mind simulada", () => {
         self,
         roster: DEFAULT_ROSTER,
         topic: "IA",
+        showName: "Teste",
         conversation: [],
         hints: {},
         signal: abort.signal,

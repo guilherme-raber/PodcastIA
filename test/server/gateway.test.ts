@@ -1,42 +1,43 @@
+import { mkdtemp, rm } from "node:fs/promises";
 import { request } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
-import { createSimulatedMind } from "../../src/core/participants/simulated/simulatedMind.ts";
-import { createSimulatedVoice } from "../../src/core/participants/simulated/simulatedVoice.ts";
-import type { Clock } from "../../src/core/clock.ts";
-import type { AiAgent } from "../../src/core/participants/contracts.ts";
-import type { ParticipantProfile } from "../../src/core/participants/roster.ts";
-import type { Random } from "../../src/core/random.ts";
 import type { ServerMessage } from "../../src/core/protocol.ts";
 import type { SessionSnapshot } from "../../src/core/session/snapshot.ts";
 import { startApp, type RunningApp } from "../../src/server/app.ts";
 import { loadConfig } from "../../src/server/config.ts";
+import { MemorySecretStore } from "../../src/server/secrets/secretStore.ts";
 
 let app: RunningApp | null = null;
 const sockets: WebSocket[] = [];
+const tempDirs: string[] = [];
 
 afterEach(async () => {
   for (const s of sockets.splice(0)) s.terminate();
   await app?.close();
   app = null;
+  for (const d of tempDirs.splice(0)) await rm(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 });
 
-/** Participantes simulados acelerados para testes com relógio real. */
-function fastAgents(roster: readonly ParticipantProfile[], clock: Clock, random: Random) {
-  const agents: Record<string, AiAgent> = {};
-  for (const p of roster) {
-    if (p.role === "ai") {
-      agents[p.id] = {
-        mind: createSimulatedMind({ clock, random, timing: { thinkingMs: [5, 10], segmentMs: [5, 10], askHostProbability: 0 } }),
-        voice: createSimulatedVoice({ clock, timing: { baseWordMs: 5, perCharMs: 1, commaPauseMs: 0, sentencePauseMs: 0 } }),
-      };
-    }
-  }
-  return agents;
-}
-
+/** Servidor de teste: pasta de dados temporária, cofre em memória, ambiente sem chaves, simulação acelerada. */
 async function boot(): Promise<RunningApp> {
-  app = await startApp({ host: "127.0.0.1", port: 0, mode: "api", seed: 1, createAgents: fastAgents });
+  const dataDir = await mkdtemp(join(tmpdir(), "podcastia-test-"));
+  tempDirs.push(dataDir);
+  app = await startApp({
+    host: "127.0.0.1",
+    port: 0,
+    mode: "api",
+    seed: 1,
+    dataDir,
+    secrets: new MemorySecretStore(),
+    env: { PATH: process.env.PATH ?? "" },
+    simulatedTiming: {
+      mind: { thinkingMs: [5, 10], segmentMs: [5, 10], askHostProbability: 0 },
+      voice: { baseWordMs: 5, perCharMs: 1, commaPauseMs: 0, sentencePauseMs: 0 },
+    },
+  });
   return app;
 }
 

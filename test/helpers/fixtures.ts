@@ -1,7 +1,7 @@
 import { createSimulatedMind } from "../../src/core/participants/simulated/simulatedMind.ts";
 import { createSimulatedVoice } from "../../src/core/participants/simulated/simulatedVoice.ts";
 import { Orchestrator } from "../../src/core/orchestrator/orchestrator.ts";
-import { DEFAULT_ROSTER } from "../../src/core/participants/roster.ts";
+import { TEST_ROSTER as DEFAULT_ROSTER } from "./roster.ts";
 import type { AiAgent } from "../../src/core/participants/contracts.ts";
 import { seededRandom } from "../../src/core/random.ts";
 import { invariantViolations } from "../../src/core/session/invariants.ts";

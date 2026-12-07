@@ -35,6 +35,21 @@ export interface Utterance {
   /** Tempo ativo do episódio (ms) em que a fala começou/terminou. */
   readonly startedAtMs: number;
   readonly endedAtMs: number | null;
+  /** Modelo solicitado (null para apresentador e simulação). */
+  readonly requestedModelId: string | null;
+  /** Modelo efetivamente usado, só se o fornecedor informou. */
+  readonly effectiveModelId: string | null;
+  /** Motivo da falha, quando status = "failed". */
+  readonly failureReason: string | null;
+}
+
+/** Aviso que acompanha uma pausa automática (cota, autenticação, falha do fornecedor). */
+export interface SessionNotice {
+  readonly kind: "quota" | "auth" | "unavailable" | "protocol" | "config";
+  readonly participantId: string | null;
+  readonly message: string;
+  /** Epoch ms em que a cota volta, quando informado pelo fornecedor. */
+  readonly resetsAt: number | null;
 }
 
 /** Quem detém a palavra. */
@@ -58,6 +73,8 @@ export interface SessionState {
   readonly floor: Floor;
   readonly timer: SessionTimer;
   readonly utterances: readonly Utterance[];
+  /** Motivo da pausa automática em vigor; limpo ao retomar. */
+  readonly notice: SessionNotice | null;
 }
 
 export const TOPIC_MAX_LENGTH = 140;
@@ -70,6 +87,7 @@ export function initialSessionState(): SessionState {
     floor: { kind: "open" },
     timer: { accumulatedMs: 0, runningSince: null },
     utterances: [],
+    notice: null,
   };
 }
 

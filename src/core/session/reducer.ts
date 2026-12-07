@@ -1,5 +1,5 @@
 import type { ParticipantProfile } from "../participants/roster.ts";
-import type { SessionEvent } from "./events.ts";
+import { HOST_TEXT_MAX_LENGTH, type SessionEvent } from "./events.ts";
 import {
   activeElapsedMs,
   EVERYONE,
@@ -69,12 +69,21 @@ export function reduce(state: SessionState, event: SessionEvent, ctx: ReduceCont
       return ok({ ...state, phase: "paused", timer: stopTimer(state, ctx.now) });
     }
 
+    case "session.autoPause": {
+      if (state.phase === "running") {
+        return ok({ ...state, phase: "paused", timer: stopTimer(state, ctx.now), notice: event.notice });
+      }
+      if (state.phase === "paused") return ok({ ...state, notice: event.notice });
+      return fail("stale_event", "Pausa automática ignorada: episódio não está em andamento.");
+    }
+
     case "session.resume": {
       if (state.phase !== "paused") return fail("invalid_transition", "Só é possível retomar um episódio pausado.");
       return ok({
         ...state,
         phase: "running",
         timer: { accumulatedMs: state.timer.accumulatedMs, runningSince: ctx.now },
+        notice: null,
       });
     }
 
@@ -84,7 +93,7 @@ export function reduce(state: SessionState, event: SessionEvent, ctx: ReduceCont
       }
       const timer = stopTimer(state, ctx.now);
       const closed = closeFloor(state, activeElapsedMs(state, ctx.now));
-      return ok({ ...closed, phase: "ended", floor: { kind: "open" }, timer });
+      return ok({ ...closed, phase: "ended", floor: { kind: "open" }, timer, notice: null });
     }
 
     case "session.reset": {
@@ -95,6 +104,7 @@ export function reduce(state: SessionState, event: SessionEvent, ctx: ReduceCont
         floor: { kind: "open" },
         timer: { accumulatedMs: 0, runningSince: null },
         utterances: [],
+        notice: null,
       });
     }
 
@@ -125,6 +135,9 @@ export function reduce(state: SessionState, event: SessionEvent, ctx: ReduceCont
         presentedText: "",
         startedAtMs: at,
         endedAtMs: null,
+        requestedModelId: null,
+        effectiveModelId: null,
+        failureReason: null,
       };
       return ok({
         ...closed,
@@ -140,13 +153,15 @@ export function reduce(state: SessionState, event: SessionEvent, ctx: ReduceCont
       if (state.floor.kind !== "host") return fail("invalid_transition", "O apresentador não está com a palavra.");
       const at = activeElapsedMs(state, ctx.now);
       const id = state.floor.utteranceId;
+      const typed = normalizeTopic(event.text ?? "").slice(0, HOST_TEXT_MAX_LENGTH);
+      const spoken = typed || HOST_SPEECH_PLACEHOLDER;
       return ok({
         ...updateUtterance(state, id, (u) => ({
           ...u,
           status: "completed",
-          generatedSegments: [HOST_SPEECH_PLACEHOLDER],
+          generatedSegments: [spoken],
           generationComplete: true,
-          presentedText: HOST_SPEECH_PLACEHOLDER,
+          presentedText: spoken,
           endedAtMs: at,
         })),
         floor: { kind: "open" },
@@ -171,6 +186,9 @@ export function reduce(state: SessionState, event: SessionEvent, ctx: ReduceCont
         presentedText: "",
         startedAtMs: activeElapsedMs(state, ctx.now),
         endedAtMs: null,
+        requestedModelId: speaker.modelId,
+        effectiveModelId: null,
+        failureReason: null,
       };
       return ok({
         ...state,
@@ -189,6 +207,13 @@ export function reduce(state: SessionState, event: SessionEvent, ctx: ReduceCont
         return fail("unknown_participant", "Uma fala não pode ser endereçada ao próprio autor.");
       }
       return ok(updateUtterance(state, current.id, (u) => ({ ...u, addressee: event.addressee })));
+    }
+
+    case "utterance.meta": {
+      const current = currentAiUtterance(state, event.utteranceId);
+      if (!current) return staleUtterance(event.utteranceId);
+      if (event.effectiveModelId === null) return ok(state);
+      return ok(updateUtterance(state, current.id, (u) => ({ ...u, effectiveModelId: event.effectiveModelId })));
     }
 
     case "utterance.segment": {
@@ -238,7 +263,12 @@ export function reduce(state: SessionState, event: SessionEvent, ctx: ReduceCont
       if (!current) return staleUtterance(event.utteranceId);
       const at = activeElapsedMs(state, ctx.now);
       return ok({
-        ...updateUtterance(state, current.id, (u) => ({ ...u, status: "failed", endedAtMs: at })),
+        ...updateUtterance(state, current.id, (u) => ({
+          ...u,
+          status: "failed",
+          endedAtMs: at,
+          failureReason: event.reason.slice(0, 500),
+        })),
         floor: { kind: "open" },
       });
     }

@@ -1,0 +1,107 @@
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import {
+  buildRoster,
+  contrastRatio,
+  DEFAULT_STUDIO_CONFIG,
+  humanizeModelId,
+  parseEditableConfig,
+  parseStoredConfig,
+  STAGE_BACKGROUND,
+  type EditableStudioConfig,
+} from "../../src/core/studio/config.ts";
+
+const { version: _v, safety: _s, ...editable } = DEFAULT_STUDIO_CONFIG;
+const base: EditableStudioConfig = editable;
+
+function withParticipant(index: 0 | 1, patch: Record<string, unknown>) {
+  const participants = [...base.participants] as unknown as Array<Record<string, unknown>>;
+  participants[index] = { ...participants[index], ...patch };
+  return { ...base, participants };
+}
+
+describe("configuração do estúdio", () => {
+  it("aceita a configuração padrão", () => {
+    expect(parseEditableConfig(base)).toMatchObject({ ok: true });
+  });
+
+  it("exige modelo para participantes reais e aceita apelidos do Claude Code", () => {
+    expect(parseEditableConfig(withParticipant(0, { provider: "claude-code", model: "" }))).toMatchObject({ ok: false });
+    expect(parseEditableConfig(withParticipant(0, { provider: "claude-code", model: "sonnet" }))).toMatchObject({ ok: true });
+    expect(parseEditableConfig(withParticipant(1, { provider: "chatgpt-plan", model: "modelo-x" }))).toMatchObject({ ok: true });
+  });
+
+  it("bloqueia modelos que podem consumir créditos pagos no Claude Code", () => {
+    for (const model of ["fable", "opus[1m]", "sonnet[1M]"]) {
+      const r = parseEditableConfig(withParticipant(0, { provider: "claude-code", model }));
+      expect(r.ok, model).toBe(false);
+      if (!r.ok) expect(r.issues[0]?.message).toMatch(/créditos/);
+    }
+  });
+
+  it("valida nomes distintos, cores com contraste e limites", () => {
+    expect(parseEditableConfig(withParticipant(1, { displayName: base.participants[0].displayName }))).toMatchObject({ ok: false });
+    expect(parseEditableConfig(withParticipant(0, { accent: "#101010" }))).toMatchObject({ ok: false });
+    expect(parseEditableConfig(withParticipant(0, { accent: "vermelho" }))).toMatchObject({ ok: false });
+    expect(parseEditableConfig(withParticipant(0, { displayName: "x".repeat(41) }))).toMatchObject({ ok: false });
+    expect(parseEditableConfig({ ...base, presentation: { wordsPerMinute: 20 } })).toMatchObject({ ok: false });
+    expect(parseEditableConfig({ ...base, claudeCode: { command: 'claude"; rm' } })).toMatchObject({ ok: false });
+    expect(parseEditableConfig(withParticipant(0, { provider: "outro" }))).toMatchObject({ ok: false });
+    expect(parseEditableConfig(withParticipant(0, { id: "ai-9" }))).toMatchObject({ ok: false });
+    expect(parseEditableConfig(null)).toMatchObject({ ok: false });
+  });
+
+  it("as cores padrão têm contraste suficiente com o palco", () => {
+    for (const color of [base.host.accent, ...base.participants.map((p) => p.accent)]) {
+      expect(contrastRatio(color, STAGE_BACKGROUND)).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it("monta o roster com ids neutros, marcador de simulação e modelo só para reais", () => {
+    const roster = buildRoster({
+      ...DEFAULT_STUDIO_CONFIG,
+      participants: [
+        { ...DEFAULT_STUDIO_CONFIG.participants[0], provider: "claude-code", model: "sonnet", providerLabel: "Anthropic" },
+        DEFAULT_STUDIO_CONFIG.participants[1],
+      ],
+    });
+    expect(roster.map((p) => p.id)).toEqual(["ai-1", "host", "ai-2"]);
+    expect(roster[0]).toMatchObject({ providerKind: "claude-code", modelId: "sonnet", simulated: false, provider: "Anthropic" });
+    expect(roster[2]).toMatchObject({ providerKind: "simulated", modelId: null, simulated: true });
+    expect(roster[1]).toMatchObject({ role: "host", modelId: null, simulated: false });
+  });
+
+  it("configuração salva inválida cai no padrão, preservando a confirmação de créditos", () => {
+    expect(parseStoredConfig({ lixo: true }).config).toEqual(DEFAULT_STUDIO_CONFIG);
+    const ok = parseStoredConfig({ ...DEFAULT_STUDIO_CONFIG, safety: { creditsConfirmedAt: "2026-12-07T10:00:00.000Z" } });
+    expect(ok.config.safety.creditsConfirmedAt).toBe("2026-12-07T10:00:00.000Z");
+  });
+
+  it("sugere nomes legíveis a partir do ID técnico, sem tabela de nomes", () => {
+    expect(humanizeModelId("acme-sonnet-5-5")).toBe("Acme Sonnet 5.5");
+    expect(humanizeModelId("gpt-6.2-sol")).toBe("GPT 6.2 Sol");
+    expect(humanizeModelId("modelo-x-2-1-20261201")).toBe("Modelo X 2.1");
+  });
+});
+
+describe("nenhum nome de modelo fixo no código (ADR 0009)", () => {
+  function files(dir: string): string[] {
+    return readdirSync(dir).flatMap((name) => {
+      const path = join(dir, name);
+      return statSync(path).isDirectory() ? files(path) : /\.(ts|html|css)$/.test(name) ? [path] : [];
+    });
+  }
+
+  it("src/ não contém IDs de modelos concretos nem roster fixo", () => {
+    const offenders: string[] = [];
+    // IDs concretos de modelos (família + versão numérica), como "claude-sonnet-5-5" ou "gpt-6.2-sol".
+    const concrete = /\b(claude-(opus|sonnet|haiku|fable)-\d|gpt-\d+(\.\d+)?-[a-z]+|gpt-\d+o\b)/i;
+    for (const file of files(join(import.meta.dirname, "../../src"))) {
+      const text = readFileSync(file, "utf8");
+      if (concrete.test(text)) offenders.push(file);
+      if (/DEFAULT_ROSTER/.test(text)) offenders.push(`${file} (DEFAULT_ROSTER)`);
+    }
+    expect(offenders).toEqual([]);
+  });
+});

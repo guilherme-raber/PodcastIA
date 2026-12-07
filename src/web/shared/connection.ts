@@ -1,10 +1,12 @@
-import type { Command } from "../../core/orchestrator/orchestrator.ts";
-import { WS_PATH, type ClientRole, type ServerMessage } from "../../core/protocol.ts";
+import { WS_PATH, type ClientRole, type Command, type ServerMessage } from "../../core/protocol.ts";
 import type { SessionSnapshot } from "../../core/session/snapshot.ts";
+import type { StudioState } from "../../core/studio/state.ts";
 
 export type ConnectionStatus = "connecting" | "open" | "reconnecting";
 
-export type CommandOutcome = { ok: true } | { ok: false; code: string; message: string };
+export type CommandOutcome =
+  | { ok: true; result: Readonly<Record<string, string>> }
+  | { ok: false; code: string; message: string };
 
 interface Pending {
   resolve(outcome: CommandOutcome): void;
@@ -20,6 +22,8 @@ interface Pending {
 export class SessionConnection {
   readonly role: ClientRole;
   snapshot: SessionSnapshot | null = null;
+  /** Estado do estúdio (só chega para a tela /control). Nunca contém tokens. */
+  studio: StudioState | null = null;
   /** performance.now() no recebimento do último snapshot (para extrapolar o cronômetro). */
   receivedAt = 0;
   status: ConnectionStatus = "connecting";
@@ -29,6 +33,7 @@ export class SessionConnection {
   #seq = 0;
   #pending = new Map<string, Pending>();
   #snapshotListeners = new Set<(s: SessionSnapshot) => void>();
+  #studioListeners = new Set<(s: StudioState) => void>();
   #statusListeners = new Set<(s: ConnectionStatus) => void>();
 
   constructor(role: ClientRole) {
@@ -39,6 +44,11 @@ export class SessionConnection {
   onSnapshot(listener: (s: SessionSnapshot) => void): void {
     this.#snapshotListeners.add(listener);
     if (this.snapshot) listener(this.snapshot);
+  }
+
+  onStudio(listener: (s: StudioState) => void): void {
+    this.#studioListeners.add(listener);
+    if (this.studio) listener(this.studio);
   }
 
   onStatus(listener: (s: ConnectionStatus) => void): void {
@@ -64,7 +74,7 @@ export class SessionConnection {
       const timer = window.setTimeout(() => {
         this.#pending.delete(requestId);
         resolve({ ok: false, code: "timeout", message: "O servidor não respondeu." });
-      }, 5000);
+      }, 30_000);
       this.#pending.set(requestId, { resolve, timer });
       socket.send(JSON.stringify({ kind: "command", requestId, command }));
     });
@@ -114,12 +124,21 @@ export class SessionConnection {
       for (const l of this.#snapshotListeners) l(message.snapshot);
       return;
     }
+    if (message.kind === "studio") {
+      this.studio = message.studio;
+      for (const l of this.#studioListeners) l(message.studio);
+      return;
+    }
     const id = message.requestId;
     if (id === null) return;
     const pending = this.#pending.get(id);
     if (!pending) return;
     this.#pending.delete(id);
     window.clearTimeout(pending.timer);
-    pending.resolve(message.kind === "ack" ? { ok: true } : { ok: false, code: message.code, message: message.message });
+    pending.resolve(
+      message.kind === "ack"
+        ? { ok: true, result: message.result ?? {} }
+        : { ok: false, code: message.code, message: message.message },
+    );
   }
 }
